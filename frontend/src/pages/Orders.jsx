@@ -5,8 +5,11 @@ import {
   CreditCard,
   Package,
   PackageCheck,
+  Heart,
+  LayoutList,
   RefreshCw,
   ShoppingBag,
+  Sparkles,
   Truck,
   XCircle,
 } from "lucide-react";
@@ -18,12 +21,12 @@ import {
   formatCurrency,
   formatDate,
   isAwaitingBankTransfer,
-  isAwaitingVnpayPayment,
+  isAwaitingOnlinePayment,
   orderDisplayStatus,
 } from "../utils/formatters";
 import "../customer-orders.css";
 
-const isAwaitingPayment = (order) => isAwaitingVnpayPayment(order) || isAwaitingBankTransfer(order);
+const isAwaitingPayment = (order) => isAwaitingOnlinePayment(order) || isAwaitingBankTransfer(order);
 
 const tabs = [
   { key: "all", label: "Tất cả", matches: () => true },
@@ -56,7 +59,6 @@ const statusIcons = {
 const paymentMethodLabel = {
   COD: "Thanh toán khi nhận hàng",
   BANK_TRANSFER: "Chuyển khoản",
-  VNPAY: "VNPay",
   ZALOPAY: "ZaloPay",
 };
 
@@ -146,7 +148,11 @@ export default function Orders() {
         <h1>Đơn hàng của tôi</h1>
         <p>Theo dõi tình trạng đơn hàng và xem lại các sản phẩm đã chọn</p>
       </div>
-      <div className="sw-orders-heading-art" aria-hidden="true"><ShoppingBag size={44} strokeWidth={1.4} /><span>sandwich beauty</span></div>
+      <div className="sw-orders-heading-art" aria-hidden="true">
+        {/* Cụm hình trang trí: túi mua sắm nhún nhảy, xe giao hàng, tim và ngôi sao bay quanh */}
+        <ShoppingBag className="sw-art-bag" size={44} strokeWidth={1.4} /><span>sandwich beauty</span>
+        <Truck className="sw-art-float sw-art-truck" size={22} /><Heart className="sw-art-float sw-art-heart" size={18} /><Sparkles className="sw-art-float sw-art-spark" size={18} />
+      </div>
     </section>
 
     <section className="sw-orders-content" aria-label="Danh sách đơn hàng">
@@ -156,14 +162,14 @@ export default function Orders() {
       </div>
 
       <div className="sw-orders-tabs" role="tablist" aria-label="Lọc đơn hàng">
-        {tabs.map((tab) => <button type="button" className={activeTab === tab.key ? "active" : ""} key={tab.key} onClick={() => setActiveTab(tab.key)} role="tab" aria-selected={activeTab === tab.key}>
-          {tab.label} <span>{counts[tab.key] || 0}</span>
-        </button>)}
+        {tabs.map((tab) => { const TabIcon = tab.key === "all" ? LayoutList : statusIcons[tab.key]; return <button type="button" className={activeTab === tab.key ? "active" : ""} key={tab.key} onClick={() => setActiveTab(tab.key)} role="tab" aria-selected={activeTab === tab.key}>
+          <TabIcon size={15} aria-hidden="true" className="sw-tab-icon" />{tab.label} <span>{counts[tab.key] || 0}</span>
+        </button>; })}
       </div>
 
       {loading ? <div className="sw-orders-state" role="status"><div className="sw-orders-state-icon"><Package size={27} /></div><strong>Đang tải đơn hàng...</strong><p>sandwich beauty đang cập nhật danh sách mới nhất</p></div>
         : error ? <div className="sw-orders-state" role="alert"><div className="sw-orders-state-icon"><XCircle size={27} /></div><strong>Không thể tải đơn hàng</strong><p>{error}</p><button type="button" onClick={loadOrders} className="sw-order-view-btn">Thử lại <RefreshCw size={16} /></button></div>
-          : visibleOrders.length ? <div className="sw-orders-list">{visibleOrders.map((order) => <OrderCard order={order} key={order._id} />)}</div>
+          : visibleOrders.length ? <div className="sw-orders-list">{visibleOrders.map((order, index) => <div className="sw-order-enter" style={{ animationDelay: `${Math.min(index, 8) * 70}ms` }} key={order._id}><OrderCard order={order} /></div>)}</div>
             : <div className="sw-orders-state"><div className="sw-orders-state-icon"><ShoppingBag size={30} /></div><strong>{activeTab === "all" ? "Bạn chưa có đơn hàng nào" : "Chưa có đơn hàng ở trạng thái này"}</strong><p>Khám phá các sản phẩm chăm sóc da và chọn món phù hợp với bạn</p><Link to="/products" className="sw-order-view-btn">Khám phá sản phẩm <ArrowRight size={16} /></Link></div>}
     </section>
   </main>;

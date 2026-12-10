@@ -6,6 +6,8 @@ import { variantDisplayPrice } from "../utils/productAdapter";
 const CartContext = createContext(null);
 export const useCart = () => useContext(CartContext);
 
+// Giỏ hàng lưu ở localStorage theo TỪNG tài khoản (khóa riêng mỗi user), nên đổi tài khoản không lẫn giỏ.
+// Giá trong giỏ chỉ để hiển thị; khi đặt hàng backend tự đọc lại giá và tồn kho thật từ database.
 export function CartProvider({ children }) {
   const { user, loading } = useAuth();
   const storageKey = cartStorageKey(user, loading);

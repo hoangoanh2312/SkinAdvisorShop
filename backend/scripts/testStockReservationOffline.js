@@ -1,4 +1,4 @@
-/* Offline: hạn giữ hàng, hoàn kho khi hủy/hết hạn, thông báo thiếu hàng, hạn giao dịch gửi sang ZaloPay/VNPay. */
+/* Offline: hạn giữ hàng, hoàn kho khi hủy/hết hạn, thông báo thiếu hàng, hạn giao dịch gửi sang ZaloPay. */
 const assert = require("node:assert/strict");
 const Variant = require("../models/Variant");
 const InventoryMovement = require("../models/InventoryMovement");
@@ -10,7 +10,6 @@ const { stockMessage } = require("../controllers/orderController");
   const now = new Date("2026-11-16T06:00:00Z");
   assert.equal(R.reservationDeadline("COD", now), null);
   assert.equal(R.reservationDeadline("ZALOPAY", now).getTime() - now.getTime(), 15 * 60 * 1000);
-  assert.equal(R.reservationDeadline("VNPAY", now).getTime() - now.getTime(), 15 * 60 * 1000);
   assert.equal(R.reservationDeadline("BANK_TRANSFER", now).getTime() - now.getTime(), 24 * 3600 * 1000);
   process.env.PAYMENT_HOLD_MINUTES = "30";
   assert.equal(R.reservationDeadline("ZALOPAY", now).getTime() - now.getTime(), 30 * 60 * 1000);
@@ -58,11 +57,5 @@ const { stockMessage } = require("../controllers/orderController");
   assert.equal(sent.expire_duration_seconds, "840");
   await zalopay.createGatewayOrder({ orderId: "507f1f77bcf86cd799439011", amount: 100000, fetchImpl });
   assert.equal(sent.expire_duration_seconds, undefined);
-  Object.assign(process.env, { VNP_TMN_CODE: "T", VNP_HASH_SECRET: "S", VNP_URL: "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html", VNP_RETURN_URL: "http://localhost/r" });
-  const { createPaymentUrl } = require("../services/vnpayService");
-  const t0 = new Date("2026-11-16T06:00:00Z");
-  const url = createPaymentUrl({ orderId: "x", amount: 1000, now: t0, expireAt: new Date(t0.getTime() + 15 * 60 * 1000) }).paymentUrl;
-  assert.match(url, /vnp_ExpireDate=20261116131500/);
-  assert.doesNotMatch(createPaymentUrl({ orderId: "x", amount: 1000, now: t0 }).paymentUrl, /vnp_ExpireDate/);
   console.log("SKINORA_STOCK_RESERVATION_OFFLINE_PASS: gateways stop accepting payment when the hold expires");
 })().catch((error) => { console.error(error); process.exitCode = 1; });

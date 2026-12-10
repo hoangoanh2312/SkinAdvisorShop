@@ -1,3 +1,5 @@
+// Điểm khởi động React: nạp CSS theo thứ tự (file sau ghi đè file trước, theme-harmony.css nạp cuối),
+// bọc ứng dụng trong Router và các Context dùng chung: đăng nhập (Auth), giỏ hàng (Cart), yêu thích (Wishlist).
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";

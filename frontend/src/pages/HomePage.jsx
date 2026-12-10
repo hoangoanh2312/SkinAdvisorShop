@@ -37,6 +37,7 @@ export default function HomePage() {
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
+    // Cờ active ngăn response cũ ghi đè state sau khi người dùng rời trang hoặc retry.
     let active = true;
     setLoading(true); setError("");
     fetchHomeProducts((url, options) => axiosClient.get(url, options))
@@ -124,7 +125,8 @@ export default function HomePage() {
 
     {brands.length > 0 && <section className="hm-section hm-wrap hm-brands" aria-labelledby="hm-brands-title">
       <h2 id="hm-brands-title" className="hm-brands-title">Thương hiệu tại sandwich beauty</h2>
-      <div>{brands.map((brand) => <Link key={brand._id || brand.slug || brand.name} to={`/products?brand=${encodeURIComponent(brand.name)}`}>{brand.name}</Link>)}</div>
+      {/* Chia đều các hàng (tối đa 6 ô/hàng) để không có ô lẻ rớt xuống một mình: 10 thương hiệu -> 2 hàng x 5 */}
+      <div style={{ "--brand-cols": Math.ceil(brands.length / Math.ceil(brands.length / 6)) }}>{brands.map((brand) => <Link key={brand._id || brand.slug || brand.name} to={`/products?brand=${encodeURIComponent(brand.name)}`}>{brand.name}</Link>)}</div>
     </section>}
   </div>;
 }

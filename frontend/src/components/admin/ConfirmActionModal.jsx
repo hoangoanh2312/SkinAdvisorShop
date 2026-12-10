@@ -1,3 +1,5 @@
+// Hộp thoại xác nhận trước thao tác quan trọng của quản trị viên (ẩn sản phẩm, khóa tài khoản...).
+// danger = true: nút xác nhận màu đỏ; busy: đang gửi yêu cầu nên khóa nút để tránh bấm hai lần.
 import { LoaderCircle, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";

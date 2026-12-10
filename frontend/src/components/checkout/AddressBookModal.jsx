@@ -1,3 +1,5 @@
+// Sổ địa chỉ ở trang thanh toán: chọn, thêm, sửa, xóa, đặt mặc định địa chỉ nhận hàng.
+// mode = danh sách hoặc biểu mẫu; dữ liệu và thao tác lưu nằm ở Checkout.jsx, file này chỉ hiển thị.
 import { useEffect, useMemo, useState } from "react";
 import "./addressAdministrativePicker.css";
 import { Pencil, Plus, Star, Trash2, X } from "lucide-react";

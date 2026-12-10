@@ -1,3 +1,4 @@
+// Trang sản phẩm yêu thích của khách.
 import { Link } from "react-router-dom";
 import ProductCard from "../components/product/ProductCard";
 import { useWishlist } from "../contexts/wishlistState";

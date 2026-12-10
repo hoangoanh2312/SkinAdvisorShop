@@ -75,7 +75,7 @@ const updateReturn = async (req, res) => {
         }
       }
       if (action === 'confirm_refund') {
-        // This is a manual bookkeeping confirmation, NOT an API bank/VNPay refund.
+        // This is a manual bookkeeping confirmation, NOT an API bank/ZaloPay refund.
         record.refundReference = refundReference.trim();
         record.refundNote = (refundNote || '').trim();
         // COD may still be recorded as unpaid even after completion, but

@@ -1,3 +1,4 @@
+// Nút trái tim thêm/bỏ sản phẩm khỏi danh sách yêu thích (trạng thái lấy từ WishlistContext).
 import { Heart } from "lucide-react";
 import { useWishlist } from "../../contexts/wishlistState";
 import { useAuth } from "../../contexts/AuthContext";

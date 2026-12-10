@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
+import AiMascot from "../components/layout/AiMascot";
 
 // Đổi trang thì cuộn lên đầu; link có #mục (VD /#thanh-phan) thì cuộn tới đúng mục khi nội dung đã hiện.
 function ScrollManager() {
@@ -30,6 +31,7 @@ export default function MainLayout() {
         <Outlet />
       </main>
       <Footer />
+      <AiMascot />
     </>
   );
 }

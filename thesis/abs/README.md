@@ -1,0 +1,3 @@
+# thesis/abs
+
+Chứa báo cáo tóm tắt Đồ án: slide thuyết trình (.PPT/.PPTX), video demo (.AVI/.MP4), ...

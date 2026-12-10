@@ -1,3 +1,5 @@
+// Đăng nhập Google: nạp thư viện Google Identity một lần (scriptPromise), mở cửa sổ xin mã ủy quyền (code);
+// mã này gửi lên máy chủ để máy chủ tự đổi lấy thông tin người dùng, trình duyệt không giữ bí mật nào.
 let scriptPromise;
 
 const loadGoogleIdentity = () => {

@@ -25,6 +25,10 @@ const pickHoverImage = (images, variants = []) => {
   return extra ? { url: extra, fit: "cover" } : null;
 };
 
+// DANH SÁCH SẢN PHẨM (GET /api/products): lọc theo từ khóa, danh mục, thương hiệu, loại da, vấn đề da,
+// thành phần, khoảng giá; sắp xếp; phân trang. Giá hiển thị là giá của SKU (dung tích), không phải basePrice.
+// Tối ưu: lấy SKU của cả trang bằng MỘT truy vấn ($in) rồi gom theo sản phẩm bằng Map, tránh N+1 truy vấn.
+// Từ khóa tìm kiếm được escape trước khi đưa vào RegExp để chống ReDoS / tiêm biểu thức.
 const getProducts = async (req, res) => {
   try {
     const requestedPage = Number.parseInt(req.query.page, 10);

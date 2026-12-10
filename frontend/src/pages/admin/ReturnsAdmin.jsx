@@ -1,3 +1,4 @@
+// Hồ sơ trả hàng: tạo hồ sơ theo mã đơn, duyệt/từ chối, nhận hàng về (nhập lại kho nếu còn nguyên), hoàn tiền.
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';

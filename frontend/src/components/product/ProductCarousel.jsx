@@ -1,3 +1,4 @@
+// Dải sản phẩm trượt ngang (dùng ở trang chủ và gợi ý sản phẩm liên quan).
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useRef } from "react";
 import ProductCard from "./ProductCard";

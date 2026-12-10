@@ -13,7 +13,7 @@ describe("checkout idempotency key", () => {
   });
   it("starts a new attempt after cart or payment changes", () => {
     const original = getCheckoutAttemptKey(order);
-    expect(getCheckoutAttemptKey({ ...order, paymentMethod: "VNPAY" })).not.toBe(original);
+    expect(getCheckoutAttemptKey({ ...order, paymentMethod: "BANK_TRANSFER" })).not.toBe(original);
   });
   it("clears the completed attempt", () => {
     const previous = getCheckoutAttemptKey(order);

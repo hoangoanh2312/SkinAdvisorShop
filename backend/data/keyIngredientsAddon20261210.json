@@ -1,0 +1,18 @@
+{
+  "note": "Thành phần nổi bật cho các sản phẩm không có trong catalog48Drafts.json (tra cứu 10/12/2026). Chỉ ghi thành phần được nguồn nêu rõ; công thức có thể khác theo thị trường, đối chiếu bao bì khi nhập hàng.",
+  "products": [
+    { "name": "Paula's Choice RESIST Barrier Repair Advanced Moisturizer", "keyIngredients": ["Ceramides", "Hyaluronic Acid"], "sourceUrl": "https://www.paulaschoice.co.uk/resist-barrier-repair-advanced-moisturizer/2240.html" },
+    { "name": "Paula's Choice CALM Ultra-Gentle Cleanser", "keyIngredients": ["Glycerin"], "sourceUrl": "https://www.paulaschoice.de/en/calm-ultra-gentle-cleanser/m9191.html" },
+    { "name": "Anessa Brightening UV Sunscreen Gel NA SPF50+ PA++++", "keyIngredients": ["Tranexamic Acid", "Hyaluronic Acid"], "sourceUrl": "https://incidecoder.com/products/shiseido-anessa-brightening-uv-sunscreen-gel-spf50-pa" },
+    { "name": "Anessa Perfect UV Sunscreen Skincare Gel NB SPF50+ PA++++", "keyIngredients": ["Hyaluronic Acid"], "sourceUrl": "https://skinsort.com/products/anessa/perfect-uv-sunscreen-skincare-gel-spf-50" },
+    { "name": "Anessa Perfect UV Sunscreen Mild Milk NA SPF50+ PA++++", "keyIngredients": ["Hyaluronic Acid"], "sourceUrl": "https://incidecoder.com/products/anessa-perfect-uv-sunscreen-mild-milk-spf50-pa-2020" },
+    { "name": "Anessa Perfect UV Sunscreen Skincare Milk NA SPF50+ PA++++", "keyIngredients": ["Hyaluronic Acid"], "sourceUrl": "https://skinsort.com/products/anessa/perfect-uv-sunscreen-skincare-milk-spf-50" },
+    { "name": "Hada Labo ACNE CARE Calming Gel Cream", "keyIngredients": ["Tranexamic Acid", "Hyaluronic Acid"], "sourceUrl": "https://skinsort.com/products/hada-labo/acne-care-calming-gel-cream" },
+    { "name": "Bioderma Sébium Mat Control", "keyIngredients": ["Salicylic Acid", "Zinc Gluconate"], "sourceUrl": "https://well.ca/products/bioderma-sebium-mat-control_153306.html" },
+    { "name": "Bioderma Atoderm Intensive Baume", "keyIngredients": ["Niacinamide", "Ceramides"], "sourceUrl": "https://incidecoder.com/products/bioderma-atoderm-intensive-baume" },
+    { "name": "Bioderma Sébium Gel Moussant", "keyIngredients": ["Zinc Sulfate", "Copper Sulfate"], "sourceUrl": "https://www.vidal.fr/parapharmacie/bioderma-sebium-gel-moussant-nettoyant-purifiant-263856.html" },
+    { "name": "Bioderma Sensibio H2O", "keyIngredients": ["Cucumber Extract"], "sourceUrl": "https://well.ca/products/bioderma-sensibio-h2o-micellar-water_153295.html" },
+    { "name": "La Roche-Posay Anthelios Ultra-Light Fluid Facial Sunscreen SPF 60", "keyIngredients": ["Avobenzone", "Tocopherol (Vitamin E)"], "sourceUrl": "https://skinsort.com/products/la-roche-posay/la-roche-posay-anthelios-ultra-light-face-sunscreen-spf-60" },
+    { "name": "Bioderma Sensibio Gel Moussant", "keyIngredients": ["D.A.F. Complex", "Coco-Glucoside"], "sourceUrl": "https://ulta.com/p/p-pimprod2050006" }
+  ]
+}

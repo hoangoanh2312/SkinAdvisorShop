@@ -1,3 +1,4 @@
+require("./config/dnsFallback"); // tra tên MongoDB Atlas qua DNS công cộng khi DNS mạng hiện tại lỗi
 require("dotenv").config({ quiet: true });
 const connectDB = require("./config/db");
 const { configureLiveDatabase } = require("./config/businessDatabase");
@@ -37,7 +38,16 @@ const startServer = async ({ ensureOrderIdempotencyIndex = true } = {}) => {
         : "Gửi email: CHƯA CẤU HÌNH, email chỉ in ra cửa sổ này (điền SMTP_USER và SMTP_PASS trong .env)");
     }
     // Mỗi phút: hủy đơn online quá hạn giữ hàng mà chưa thanh toán và trả số lượng về kho.
-    if (process.env.STOCK_RESERVATION_SWEEPER !== "false") startReservationSweeper();
+    const { syncZalopayOrder, startZalopayReconciler } = require("./controllers/paymentController");
+    const { zalopayCallbackUrl } = require("./services/zalopayService");
+    // Trước khi hủy đơn ZaloPay quá hạn, hỏi lại ZaloPay: khách đã trả tiền thì ghi nhận thay vì hủy.
+    const beforeRelease = (order) => order.paymentMethod === "ZALOPAY" ? syncZalopayOrder(order, "Xuất kho sau ZaloPay (đối soát trước khi hủy)") : null;
+    if (process.env.STOCK_RESERVATION_SWEEPER !== "false") startReservationSweeper(60 * 1000, { beforeRelease });
+    // Mỗi 30 giây: hỏi ZaloPay các đơn đang chờ thanh toán (thay cho callback khi chạy localhost).
+    if (process.env.ZALOPAY_RECONCILE !== "false") startZalopayReconciler(Number(process.env.ZALOPAY_RECONCILE_INTERVAL_MS) || 30 * 1000);
+    console.log(zalopayCallbackUrl()
+      ? `ZaloPay callback: ${zalopayCallbackUrl()}`
+      : "ZaloPay callback: chưa có địa chỉ công khai, máy chủ tự hỏi ZaloPay mỗi 30 giây để xác nhận thanh toán");
     getAcneDetectorStatus().then((status) => console.log(status.available
       ? `Acne detector: ON (${status.names.length} lớp${status.metrics?.map50 != null ? `, mAP50=${status.metrics.map50}` : ""})`
       : `Acne detector: OFF (${status.reason}) — phân tích da chỉ dùng Gemini`));

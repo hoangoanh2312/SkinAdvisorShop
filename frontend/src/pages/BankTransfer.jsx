@@ -1,3 +1,5 @@
+// Trang chuyển khoản ngân hàng: hiện mã VietQR, số tiền, nội dung chuyển khoản và hạn giữ hàng;
+// khách bấm "Tôi đã chuyển khoản" để gửi xác nhận, quản trị viên đối soát rồi duyệt đơn.
 import { CheckCircle2, Clipboard, Landmark, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";

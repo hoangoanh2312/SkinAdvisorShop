@@ -1,3 +1,4 @@
+// Trang liên hệ: biểu mẫu gửi tin nhắn cho cửa hàng (chủ đề, họ tên, email, nội dung) và thông tin liên hệ.
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Clock, Mail, MapPin, MessageCircle, Phone, Send } from "lucide-react";

@@ -1,3 +1,4 @@
+// Trang giỏ hàng: đổi số lượng, xóa sản phẩm, xem tạm tính rồi sang thanh toán (dữ liệu từ CartContext).
 import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useCart } from "../contexts/CartContext";

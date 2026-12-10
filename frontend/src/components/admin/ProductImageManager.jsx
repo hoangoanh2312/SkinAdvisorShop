@@ -1,3 +1,5 @@
+// Quản lý ảnh sản phẩm (tải lên Cloudinary, sắp xếp, chọn ảnh chính, thay, xóa).
+// expectedVersion: khóa lạc quan, hai quản trị viên sửa cùng lúc thì người sau bị báo xung đột thay vì ghi đè.
 import { ArrowDown, ArrowUp, ImagePlus, LoaderCircle, RefreshCw, Star, Trash2, X } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import axiosClient from "../../api/axiosClient";

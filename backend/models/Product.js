@@ -1,5 +1,8 @@
 const mongoose = require("mongoose");
 
+// Product = thông tin chung của một sản phẩm (tên, thương hiệu, mô tả, thành phần, loại da, vấn đề da, ảnh).
+// Giá và tồn kho nằm ở Variant (mỗi dung tích / SKU một bản ghi) vì một sản phẩm có thể có nhiều dung tích.
+// Các index bên dưới phục vụ bộ lọc ở trang sản phẩm và phần gợi ý theo da.
 const PRODUCT_SKIN_TYPES = ["normal", "dry", "oily", "combination", "sensitive"];
 
 const SKIN_CONCERNS = [

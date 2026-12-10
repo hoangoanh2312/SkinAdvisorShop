@@ -1,9 +1,9 @@
-import { ArrowLeft, CalendarDays, Check, Clock3, Landmark, MapPin, RotateCcw, WalletCards, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, CalendarDays, Check, Clock3, Landmark, MapPin, RefreshCw, RotateCcw, WalletCards, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import axiosClient from "../api/axiosClient";
 import { useCart } from "../contexts/CartContext";
-import { displayOrderCode, formatCurrency, formatDate, isAwaitingBankTransfer, isAwaitingVnpayPayment, orderDisplayStatus, paymentStatusLabel } from "../utils/formatters";
+import { displayOrderCode, formatCurrency, formatDate, isAwaitingBankTransfer, isAwaitingOnlinePayment, orderDisplayStatus, paymentStatusLabel } from "../utils/formatters";
 import { normalizeProduct } from "../utils/productAdapter";
 
 const timelineSteps = [
@@ -15,7 +15,6 @@ const statusRanks = { pending: 0, confirmed: 1, shipping: 2, completed: 3 };
 const paymentMethodNames = {
   COD: "Thanh toán khi nhận hàng (COD)",
   BANK_TRANSFER: "Chuyển khoản ngân hàng",
-  VNPAY: "VNPay",
   ZALOPAY: "ZaloPay",
 };
 
@@ -35,6 +34,25 @@ export default function OrderDetail() {
     .finally(() => setLoading(false)), [id]);
   useEffect(() => { load(); }, [load]);
 
+  // Hỏi lại ZaloPay: khách đã trả tiền mà đơn chưa cập nhật (chưa nhận được callback) thì ghi nhận ngay
+  const checkedRef = useRef(false);
+  const checkPayment = useCallback(async (silent = false) => {
+    if (!silent) { setError(""); setNotice(""); setActing(true); }
+    try {
+      const { data } = await axiosClient.get(`/payments/zalopay/status/${id}`, { sessionProtected: true });
+      if (data.data.result === "success") { setNotice("ZaloPay đã xác nhận thanh toán, đơn hàng được ghi nhận đã thanh toán"); await load(); }
+      else if (data.data.result === "failed") { if (!silent) setError("Giao dịch ZaloPay không thành công"); await load(); }
+      else if (!silent) setNotice("ZaloPay chưa ghi nhận thanh toán cho đơn này. Nếu bạn vừa thanh toán, hãy thử lại sau ít giây.");
+    } catch (requestError) {
+      if (!silent) setError(requestError.response?.data?.message || "Không thể kiểm tra trạng thái thanh toán");
+    } finally { if (!silent) setActing(false); }
+  }, [id, load]);
+  useEffect(() => {
+    if (!order || checkedRef.current || !isAwaitingOnlinePayment(order)) return;
+    checkedRef.current = true;
+    checkPayment(true);
+  }, [order, checkPayment]);
+
   const cancel = async () => {
     setError(""); setActing(true);
     try { await axiosClient.put(`/orders/${id}/cancel`, {}, { sessionProtected: true }); await load(); }
@@ -45,7 +63,7 @@ export default function OrderDetail() {
   const payNow = async () => {
     setError(""); setActing(true);
     try {
-      const { data } = await axiosClient.post(`/payments/${order.paymentMethod === "ZALOPAY" ? "zalopay" : "vnpay"}/create`, { orderId: order._id }, { sessionProtected: true });
+      const { data } = await axiosClient.post("/payments/zalopay/create", { orderId: order._id }, { sessionProtected: true });
       window.location.assign(data.data.paymentUrl);
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Không thể tạo yêu cầu thanh toán");
@@ -160,7 +178,8 @@ export default function OrderDetail() {
         {error && <p className="form-error" role="alert">{error}</p>}
         {notice && <p className="form-notice" role="status">{notice}</p>}
         <div className="order-actions">
-          {isAwaitingVnpayPayment(order) && <button className="btn btn-dark full" disabled={acting} onClick={payNow}><WalletCards /> Thanh toán ngay</button>}
+          {isAwaitingOnlinePayment(order) && <button className="btn btn-dark full" disabled={acting} onClick={payNow}><WalletCards /> Thanh toán ngay</button>}
+          {isAwaitingOnlinePayment(order) && <button className="btn btn-light full" disabled={acting} onClick={() => checkPayment(false)}><RefreshCw /> Tôi đã thanh toán, kiểm tra lại</button>}
           {isAwaitingBankTransfer(order) && <Link className="btn btn-dark full" to={`/payment/bank-transfer/${order._id}`}><Landmark /> Xem thông tin chuyển khoản</Link>}
           {order.orderStatus === "pending" && <button className="btn btn-light full" disabled={acting} onClick={cancel}>Hủy đơn hàng</button>}
           <button className="btn btn-light full" disabled={acting} onClick={buyAgain}><RotateCcw /> Mua lại</button>

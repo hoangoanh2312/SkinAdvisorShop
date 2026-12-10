@@ -8,6 +8,8 @@ const generateToken = require("../utils/generateToken");
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Random one-time token; only its SHA-256 hash is stored.
+// Token xác minh email / đặt lại mật khẩu: gửi bản gốc qua email, trong DB chỉ lưu mã băm SHA-256,
+// nên lộ database cũng không dùng được token. Token là 32 byte ngẫu nhiên (64 ký tự hex).
 const hashToken = (token) => crypto.createHash("sha256").update(String(token)).digest("hex");
 const newToken = () => { const token = crypto.randomBytes(32).toString("hex"); return { token, hash: hashToken(token) }; };
 const isToken = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -28,6 +30,8 @@ const publicUser = (user) => ({
   createdAt: user.createdAt,
 });
 
+// ĐĂNG KÝ: kiểm tra dữ liệu -> băm mật khẩu bằng bcrypt (cost 12, có salt riêng) -> lưu User -> gửi email xác minh.
+// Mật khẩu gốc không bao giờ được lưu; trường password trong model có select:false nên không bị trả ra API.
 const register = async (req, res) => {
   try {
     const rawName = typeof req.body.fullName === "string" ? req.body.fullName : "";
@@ -106,6 +110,8 @@ const register = async (req, res) => {
   }
 };
 
+// ĐĂNG NHẬP: tìm user theo email, so mật khẩu bằng bcrypt.compare, đúng thì trả JWT (generateToken).
+// Sai email hay sai mật khẩu đều báo cùng một thông báo để không lộ email nào đã có tài khoản.
 const login = async (req, res) => {
   try {
     const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";

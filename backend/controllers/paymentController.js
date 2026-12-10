@@ -5,48 +5,7 @@ const mongoose = require("mongoose");
 const Order = require("../models/Order");
 const Variant = require("../models/Variant");
 const { isValidObjectId } = require("../utils/controllerHelpers");
-const { createPaymentUrl, verifyCallback, callbackAmount, VnpayError } = require("../services/vnpayService");
 const { buildVietQrPayload, VietQrError } = require("../services/vietqrService");
-
-const publicOrderResult = (order, params) => ({
-  orderId: String(order._id),
-  paymentStatus: order.paymentStatus,
-  result: order.paymentStatus === "paid" ? "success" :
-    order.orderStatus !== "pending" || ["failed", "refunded"].includes(order.paymentStatus)
-      ? "failed" : params.vnp_ResponseCode === "00" ? "pending" : "failed",
-});
-
-const createVnpayPayment = async (req, res) => {
-  if (!paymentCapabilities().VNPAY.available) return res.status(503).json({ success: false, message: "VNPay chưa sẵn sàng để thanh toán thực tế" });
-  if (!isValidObjectId(req.body?.orderId)) return res.status(400).json({ success: false, message: "Mã đơn hàng không hợp lệ" });
-  try {
-    const order = await Order.findById(req.body.orderId);
-    if (!order) return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
-    if (!order.user.equals(req.user._id)) return res.status(403).json({ success: false, message: "Bạn không có quyền thanh toán đơn hàng này" });
-    if (order.paymentMethod !== "VNPAY") return res.status(400).json({ success: false, message: "Đơn hàng không sử dụng VNPay" });
-    if (order.paymentStatus === "paid" || ["cancelled", "completed"].includes(order.orderStatus)) {
-      return res.status(400).json({ success: false, message: "Đơn hàng không còn hợp lệ để thanh toán" });
-    }
-
-    const left = secondsLeft(order);
-    if (left !== null && left <= 0) return res.status(410).json({ success: false, message: "Đơn hàng đã hết thời gian giữ hàng. Vui lòng đặt lại." });
-    const { paymentUrl, transactionRef } = createPaymentUrl({
-      orderId: order._id, amount: order.total, ipAddress: req.ip,
-      expireAt: order.reservedUntil || undefined,
-    });
-    order.vnpayTxnRef = transactionRef;
-    order.paymentStatus = "unpaid";
-    order.vnpayResponseCode = "";
-    await order.save();
-    return res.status(200).json({ success: true, data: { paymentUrl } });
-  } catch (error) {
-    if (error instanceof VnpayError && error.code === "VNPAY_NOT_CONFIGURED") {
-      return res.status(503).json({ success: false, message: "VNPay thử nghiệm chưa được cấu hình" });
-    }
-    console.error(`VNPay create failed: ${error.name || "Error"}`);
-    return res.status(500).json({ success: false, message: "Không thể tạo yêu cầu thanh toán" });
-  }
-};
 
 const findOwnedBankTransferOrder = async (orderId, userId) => {
   const order = await Order.findById(orderId);
@@ -103,16 +62,8 @@ const confirmBankTransfer = async (req, res) => {
   }
 };
 
-const validateCallbackOrder = async (params) => {
-  const order = await Order.findOne({ vnpayTxnRef: params.vnp_TxnRef });
-  if (!order) return { error: "ORDER_NOT_FOUND" };
-  if (callbackAmount(params) !== order.total) return { error: "INVALID_AMOUNT", order };
-  return { order };
-};
-
-// Shared by IPN and (sandbox only) the browser return: verify-once, deduct stock in a transaction, idempotent.
-// Shared by VNPay (IPN / sandbox return) and ZaloPay (callback / verified return): one transaction,
-// stock deducted at most once, idempotent on retries.
+// Xác nhận thanh toán trực tuyến ZaloPay (callback hoặc trang kết quả đã xác minh): một giao dịch,
+// trừ kho tối đa một lần, gọi lại nhiều lần vẫn cho cùng kết quả.
 const applyOnlinePayment = async (orderId, { method, successful, saveDetails, note }) => {
   const session = await mongoose.startSession();
   let duplicate = false;
@@ -146,74 +97,10 @@ const applyOnlinePayment = async (orderId, { method, successful, saveDetails, no
   } finally { await session.endSession(); }
   return duplicate ? "duplicate" : "applied";
 };
-const applyVnpayResult = (orderId, params, source = "ipn") => applyOnlinePayment(orderId, {
-  method: "VNPAY",
-  successful: params.vnp_ResponseCode === "00" && params.vnp_TransactionStatus === "00",
-  saveDetails: (order) => saveCallbackDetails(order, params),
-  note: source === "return" ? "Xuất kho sau VNPay (trang kết quả thử nghiệm)" : "Xuất kho sau VNPay IPN",
-});
-
-// VNPAY sandbox often cannot save an IPN URL; then the browser return is the only callback we get.
-// Only in sandbox mode (VNP_URL on sandbox.vnpayment.vn) and never in production, where IPN is the source of truth.
-const confirmOnReturnEnabled = () => /sandbox\.vnpayment\.vn/i.test(process.env.VNP_URL || "") && process.env.NODE_ENV !== "production" && process.env.VNPAY_CONFIRM_ON_RETURN !== "false";
-
-const vnpayReturn = async (req, res) => {
-  try {
-    const { valid, params } = verifyCallback(req.query);
-    if (!valid) return res.status(400).json({ success: false, message: "Chữ ký VNPay không hợp lệ" });
-    const { order, error } = await validateCallbackOrder(params);
-    if (error === "ORDER_NOT_FOUND") return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
-    if (error === "INVALID_AMOUNT") return res.status(400).json({ success: false, message: "Số tiền thanh toán không hợp lệ" });
-    if (confirmOnReturnEnabled() && isVnpayOrderPayable(order)) {
-      try {
-        await applyVnpayResult(order._id, params, "return");
-        const fresh = await Order.findById(order._id);
-        return res.status(200).json({ success: true, data: publicOrderResult(fresh || order, params) });
-      } catch (applyError) {
-        if (applyError.message !== "ORDER_NOT_PAYABLE") console.error(`VNPay return confirm failed: ${applyError.message === "INSUFFICIENT_STOCK" ? "INSUFFICIENT_STOCK" : applyError.name || "Error"}`);
-      }
-    }
-    return res.status(200).json({ success: true, data: publicOrderResult(order, params) });
-  } catch (error) {
-    if (error instanceof VnpayError) return res.status(503).json({ success: false, message: "VNPay thử nghiệm chưa được cấu hình" });
-    return res.status(500).json({ success: false, message: "Không thể xác minh kết quả thanh toán" });
-  }
-};
-
-// Only an unpaid, still-pending order may accept a new VNPay callback.
-// Cancelled orders must never consume inventory or be marked paid by a late IPN.
+// Chỉ đơn chưa thanh toán và còn chờ xác nhận mới nhận kết quả thanh toán mới.
+// Đơn đã hủy không bao giờ được trừ kho hay đánh dấu đã thanh toán bởi thông báo đến muộn.
 const isOnlineOrderPayable = (order, method) => order?.paymentMethod === method &&
   order.orderStatus === "pending" && order.paymentStatus === "unpaid";
-const isVnpayOrderPayable = (order) => isOnlineOrderPayable(order, "VNPAY");
-
-const saveCallbackDetails = (order, params) => {
-  order.vnpayTransactionNo = params.vnp_TransactionNo || "";
-  order.vnpayBankCode = params.vnp_BankCode || "";
-  order.vnpayResponseCode = params.vnp_ResponseCode || "";
-  order.vnpayPayDate = params.vnp_PayDate || "";
-};
-
-const vnpayIpn = async (req, res) => {
-  try {
-    const { valid, params } = verifyCallback(req.query);
-    if (!valid) return res.status(200).json({ RspCode: "97", Message: "Invalid checksum" });
-    const checked = await validateCallbackOrder(params);
-    if (checked.error === "ORDER_NOT_FOUND") return res.status(200).json({ RspCode: "01", Message: "Order not found" });
-    if (checked.error === "INVALID_AMOUNT") return res.status(200).json({ RspCode: "04", Message: "Invalid amount" });
-    if (checked.order.paymentStatus === "paid") return res.status(200).json({ RspCode: "02", Message: "Order already confirmed" });
-    if (!isVnpayOrderPayable(checked.order)) return res.status(200).json({ RspCode: "02", Message: "Order no longer payable" });
-
-    const duplicate = (await applyVnpayResult(checked.order._id, params)) === "duplicate";
-    if (duplicate) return res.status(200).json({ RspCode: "02", Message: "Order already confirmed" });
-    return res.status(200).json({ RspCode: "00", Message: "Confirm Success" });
-  } catch (error) {
-    if (error.message === "ORDER_NOT_PAYABLE") return res.status(200).json({ RspCode: "02", Message: "Order no longer payable" });
-    if (error instanceof VnpayError) return res.status(200).json({ RspCode: "99", Message: "Configuration error" });
-    console.error(`VNPay IPN failed: ${error.message === "INSUFFICIENT_STOCK" ? "INSUFFICIENT_STOCK" : error.name || "Error"}`);
-    return res.status(200).json({ RspCode: "99", Message: "Unknown error" });
-  }
-};
-
 // ---------------- ZaloPay ----------------
 const zalopay = require("../services/zalopayService");
 
@@ -258,10 +145,68 @@ const applyZalopayStatus = async (order, { status, amount, zpTransId }, note) =>
   });
 };
 
+/** Hỏi ZaloPay trạng thái giao dịch của một đơn rồi cập nhật đơn (thay cho callback khi máy chủ chạy localhost).
+ *  Trả về "paid" | "failed" | "processing" | "skipped". An toàn khi gọi nhiều lần. */
+const syncZalopayOrder = async (order, note = "Xuất kho sau khi đối soát ZaloPay") => {
+  if (!order?.zalopayAppTransId || !isOnlineOrderPayable(order, "ZALOPAY")) return "skipped";
+  const remote = await zalopay.queryOrderStatus(order.zalopayAppTransId);
+  try { await applyZalopayStatus(order, remote, note); }
+  catch (error) { if (error.message !== "ORDER_NOT_PAYABLE") throw error; }
+  if (remote.status !== "processing") console.log(`[ZaloPay] Đối soát đơn ${order.orderCode || order._id}: ${remote.status === "paid" ? "đã thanh toán" : "thất bại"}`);
+  return remote.status;
+};
+
+/** Chạy định kỳ: đối soát các đơn ZaloPay đang chờ thanh toán. */
+const reconcilePendingZalopay = async ({ limit = 20, minAgeMs = 10 * 1000, now = new Date() } = {}) => {
+  if (!paymentCapabilities().ZALOPAY.available) return 0;
+  const orders = await Order.find({
+    paymentMethod: "ZALOPAY", orderStatus: "pending", paymentStatus: "unpaid",
+    zalopayAppTransId: { $exists: true, $ne: null }, updatedAt: { $lte: new Date(now - minAgeMs) },
+  }).sort({ updatedAt: -1 }).limit(limit);
+  let changed = 0;
+  for (const order of orders) {
+    try { if (["paid", "failed"].includes(await syncZalopayOrder(order))) changed += 1; }
+    catch (error) { console.error(`[ZaloPay] Không đối soát được đơn ${order.orderCode || order._id}: ${error.code || error.message}`); }
+  }
+  return changed;
+};
+let reconcileTimer = null;
+const startZalopayReconciler = (intervalMs = 30 * 1000) => {
+  if (reconcileTimer) return reconcileTimer;
+  const tick = () => reconcilePendingZalopay().catch((error) => console.error(`[ZaloPay] ${error.message}`));
+  reconcileTimer = setInterval(tick, intervalMs);
+  reconcileTimer.unref?.();
+  return reconcileTimer;
+};
+
+// Khách (hoặc trang chi tiết đơn) chủ động hỏi lại trạng thái thanh toán ZaloPay
+const zalopayStatus = async (req, res) => {
+  if (!isValidObjectId(req.params.orderId)) return res.status(400).json({ success: false, message: "Mã đơn hàng không hợp lệ" });
+  try {
+    let order = await Order.findById(req.params.orderId);
+    if (!order) return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
+    if (!order.user.equals(req.user._id) && req.user.role !== "admin") return res.status(403).json({ success: false, message: "Bạn không có quyền xem đơn hàng này" });
+    if (order.paymentMethod !== "ZALOPAY") return res.status(400).json({ success: false, message: "Đơn hàng không sử dụng ZaloPay" });
+    let gatewayStatus = "processing";
+    try { gatewayStatus = await syncZalopayOrder(order, "Xuất kho sau ZaloPay (khách kiểm tra lại)"); }
+    catch (error) {
+      if (error.message === "INVALID_AMOUNT") return res.status(400).json({ success: false, message: "Số tiền thanh toán không khớp với đơn hàng" });
+      console.error(`ZaloPay status check failed: ${error.code || error.message}`);
+    }
+    order = (await Order.findById(order._id)) || order;
+    const result = order.paymentStatus === "paid" ? "success" : order.orderStatus !== "pending" || order.paymentStatus === "failed" || gatewayStatus === "failed" ? "failed" : "pending";
+    return res.status(200).json({ success: true, data: { orderId: String(order._id), paymentStatus: order.paymentStatus, orderStatus: order.orderStatus, result } });
+  } catch (error) {
+    console.error(`ZaloPay status failed: ${error.name || "Error"}`);
+    return res.status(500).json({ success: false, message: "Không thể kiểm tra trạng thái thanh toán" });
+  }
+};
+
 // Server-to-server notification from ZaloPay (needs a public URL, e.g. the cloudflare tunnel).
 const zalopayCallback = async (req, res) => {
   try {
     const { valid, data } = zalopay.verifyCallback(req.body);
+    console.log(`[ZaloPay] Nhận callback${valid ? ` cho giao dịch ${data.app_trans_id}` : ": sai chữ ký, bỏ qua"}`);
     if (!valid) return res.status(200).json({ return_code: -1, return_message: "mac not equal" });
     const order = await Order.findOne({ zalopayAppTransId: data.app_trans_id });
     if (!order) return res.status(200).json({ return_code: 2, return_message: "order not found" });
@@ -306,4 +251,4 @@ const zalopayReturn = async (req, res) => {
   }
 };
 
-module.exports = { createVnpayPayment, vnpayReturn, vnpayIpn, getBankTransfer, confirmBankTransfer, isVnpayOrderPayable, isOnlineOrderPayable, publicOrderResult, createZalopayPayment, zalopayCallback, zalopayReturn };
+module.exports = { getBankTransfer, confirmBankTransfer, isOnlineOrderPayable, createZalopayPayment, zalopayCallback, zalopayReturn, zalopayStatus, syncZalopayOrder, reconcilePendingZalopay, startZalopayReconciler };

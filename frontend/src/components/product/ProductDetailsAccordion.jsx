@@ -1,3 +1,4 @@
+// Các mục thu gọn ở trang chi tiết sản phẩm: mô tả, thành phần, cách dùng, loại da phù hợp.
 const listOf = items => <ul>{items.map(item => <li key={item}>{item}</li>)}</ul>;
 
 const sectionsFor = product => [

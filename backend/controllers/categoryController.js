@@ -4,9 +4,17 @@ const { escapeRegex, isValidObjectId, pick, sendControllerError } = require("../
 
 const CATEGORY_FIELDS = ["name", "slug", "description", "image", "isActive"];
 
+// GET /api/categories: danh mục đang hoạt động.
+// ?withProducts=true (trang Cửa hàng dùng): chỉ trả danh mục đang có ít nhất một sản phẩm hiển thị
+// công khai, để khách không bấm vào danh mục rỗng. Không có tham số này (form quản trị) thì trả đủ.
 const getCategories = async (req, res) => {
   try {
-    const categories = await Category.find({ isActive: true }).sort({ name: 1 });
+    const filter = { isActive: true };
+    if (req.query.withProducts === "true") {
+      // Cùng điều kiện hiển thị với danh sách sản phẩm công khai (productController.getProducts)
+      filter._id = { $in: await Product.distinct("category", { $or: [{ isActive: true }, { isCatalogVisible: true }] }) };
+    }
+    const categories = await Category.find(filter).sort({ name: 1 });
     return res.status(200).json({ success: true, data: { categories } });
   } catch (error) {
     return sendControllerError(res, error, "Không thể lấy danh sách danh mục");

@@ -6,7 +6,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import axiosClient from "../api/axiosClient";
 import RecommendationCard from "../components/ai/RecommendationCard";
-import { MetricDetail, MetricPicker, ScoreRing, SkinFaceMap } from "../components/ai/SkinScoreBoard";
+import { MetricDetail, MetricLegend, MetricPicker, ScoreRing, SkinFaceMap } from "../components/ai/SkinScoreBoard";
 import SkinRoutineSteps from "../components/ai/SkinRoutineSteps";
 import { QUALITY_TEXT, checkFacePosition, downscaleToJpeg, loadImage, measureFrame, rateQuality } from "../utils/photoQuality";
 import "../skin-scores.css";
@@ -265,7 +265,7 @@ export default function SkinAnalysis() {
                   ? <div className="camera-frame"><video ref={videoRef} muted playsInline aria-label="Hình ảnh trực tiếp từ camera"/><span aria-hidden="true"/><div className="skin-face-guide" aria-hidden="true"><em>Trán</em><em>Cằm</em></div>{renderChecks(liveQuality, true)}</div>
                   : <div className="analysis-placeholder"><div className="skin-face-icon"><ScanFace size={62} strokeWidth={1.25}/></div><strong>{mode === "camera" ? "Sẵn sàng chụp chân dung" : "Chọn ảnh khuôn mặt rõ nét"}</strong><small>Không trang điểm đậm, không dùng bộ lọc làm đẹp, ảnh đủ sáng</small></div>}
               {status === "camera_loading" && <div className="analysis-overlay"><LoaderCircle className="spin"/> Đang mở camera...</div>}
-              {status === "analyzing" && <div className="analysis-overlay skin-ai-working" role="status"><ScanFace size={46}/><strong>Gemini đang xem xét ảnh</strong><span>Đang phân tích các đặc điểm nhìn thấy, không phải chẩn đoán y khoa</span><div className="skin-indeterminate" aria-hidden="true"><i/></div></div>}
+              {status === "analyzing" && <div className="analysis-overlay skin-ai-working" role="status"><ScanFace size={46}/><strong>Đang xem xét ảnh</strong><span>Đang phân tích các đặc điểm nhìn thấy, không phải chẩn đoán y khoa</span><div className="skin-indeterminate" aria-hidden="true"><i/></div></div>}
             </div>
             {renderChecks(hasPreview ? photoQuality : null, false)}
             {hasPreview && photoNeedsRetake && <p className="analysis-warning">Ảnh chưa lý tưởng nên điểm số có thể kém chính xác. Bạn có thể chụp lại hoặc vẫn phân tích.</p>}
@@ -284,7 +284,7 @@ export default function SkinAnalysis() {
             </div>
             {error && <div className="analysis-error" role="alert"><AlertCircle/> {error}</div>}
             {hasPreview && <button className="skin-analyze-button" type="button" onClick={analyze} disabled={!privacyAccepted || status === "analyzing"}>
-              {status === "analyzing" ? <><LoaderCircle className="spin"/> Đang phân tích bằng Gemini...</> : <><ScanFace/> Phân tích da <ArrowRight size={18}/></>}
+              {status === "analyzing" ? <><LoaderCircle className="spin"/> Đang phân tích...</> : <><ScanFace/> Phân tích da <ArrowRight size={18}/></>}
             </button>}
             <p className="analysis-privacy"><ShieldCheck size={16}/> Ảnh chỉ được gửi để phân tích sau khi bạn đồng ý. sandwich beauty lưu kết quả trong tài khoản nhưng không lưu file ảnh gốc; bạn có thể xóa lịch sử. Nhận xét chỉ mang tính tham khảo.</p>
           </div>
@@ -307,7 +307,7 @@ export default function SkinAnalysis() {
           {resultTab === "analysis" ? <div className="skin-tab-panel" role="tabpanel">
             <p className="analysis-disclaimer">{analysis.acneDetection ? "Chỉ số mụn được đếm bằng mô hình phát hiện mụn (YOLO) tự huấn luyện; các chỉ số còn lại do Gemini ước lượng từ ảnh. Đây không phải kết luận y khoa — AI có thể bỏ sót nốt nhỏ, vùng bị che hoặc nhầm do ánh sáng." : "Những nhận xét dưới đây được Gemini ước lượng từ ảnh, không phải kết luận y khoa. AI có thể bỏ sót nốt mụn nhỏ, vùng da bị che khuất hoặc nhầm dấu hiệu do ánh sáng."}</p>
             {hasMetrics && <div className="skin-score-layout">
-              <SkinFaceMap imageUrl={previewUrl} metrics={metrics} selectedKey={activeMetric?.key} onSelect={setSelectedMetric} acneDetection={analysis.acneDetection}/>
+              <div className="skin-face-col"><SkinFaceMap imageUrl={previewUrl} metrics={metrics} selectedKey={activeMetric?.key} onSelect={setSelectedMetric} acneDetection={analysis.acneDetection}/><MetricLegend metrics={metrics} selectedKey={activeMetric?.key} onSelect={setSelectedMetric} /></div>
               <div><MetricPicker metrics={metrics} selectedKey={activeMetric?.key} onSelect={setSelectedMetric}/><MetricDetail metric={activeMetric} acneDetection={analysis.acneDetection}/></div>
             </div>}
             {!hasMetrics && <div className={`skin-acne-status ${acneObserved ? "is-observed" : acneUncertain ? "is-uncertain" : "is-unconfirmed"}`}>

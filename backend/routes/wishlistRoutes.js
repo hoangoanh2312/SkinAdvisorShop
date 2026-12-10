@@ -7,6 +7,7 @@ const { protect, authorize } = require("../middleware/authMiddleware");
 const { summarizeCatalogVariants } = require("../utils/catalogAvailability");
 
 const router = express.Router();
+// Phân quyền ở backend cho toàn bộ endpoint; ẩn nút ở frontend không đủ bảo mật.
 router.use(protect, authorize("customer"));
 
 const visible = { $or: [{ isActive: true }, { isCatalogVisible: true }] };
@@ -14,6 +15,7 @@ const validId = (value) => mongoose.isValidObjectId(value);
 
 router.get("/", async (req, res) => {
   try {
+    // Luôn lọc bằng JWT user ID. Không nhận userId từ query/body của client.
     const saved = await WishlistItem.find({ user: req.user._id }).sort({ createdAt: -1 }).lean();
     const ids = saved.map((item) => item.product);
     const [products, variants] = await Promise.all([
@@ -32,6 +34,7 @@ router.get("/", async (req, res) => {
       if (!product) return [];
       const productVariants = byProduct.get(String(product._id)) || [];
       const summary = summarizeCatalogVariants(productVariants, { previewOnly: !product.isActive });
+      // Giá hiển thị phải khớp SKU được chọn từ dữ liệu hiện tại; Wishlist không lưu giá cũ.
       const displayVariant = productVariants.find(variant => variant.price > 0 && (!product.isActive || variant.isActive !== false) && (summary.availableVariantCount === 0 || variant.stock > 0) && (variant.salePrice > 0 && variant.salePrice <= variant.price ? variant.salePrice : variant.price) === summary.catalogSalePrice) || null;
       return [{ ...product, ...summary, displayVariant: displayVariant ? { sku: displayVariant.sku, name: displayVariant.name, size: displayVariant.size, unit: displayVariant.unit } : null }];
     });
@@ -46,6 +49,7 @@ router.post("/:productId", async (req, res) => {
   try {
     const product = await Product.findOne({ _id: req.params.productId, ...visible }).select("_id");
     if (!product) return res.status(404).json({ success: false, message: "Không tìm thấy sản phẩm" });
+    // Upsert + unique(user, product) làm thao tác thêm lặp lại an toàn, kể cả hai tab cùng bấm.
     await WishlistItem.updateOne({ user: req.user._id, product: product._id }, { $setOnInsert: { user: req.user._id, product: product._id } }, { upsert: true });
     return res.json({ success: true, message: "Đã lưu sản phẩm yêu thích" });
   } catch (error) {

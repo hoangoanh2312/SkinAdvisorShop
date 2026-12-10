@@ -73,7 +73,7 @@ const commerceError = (res, error, fallback) => {
 const createOrder = async (req, res) => {
   const rawItems = req.body?.items;
   if (!Array.isArray(rawItems) || rawItems.length === 0 || rawItems.length > 100) return res.status(400).json({ success: false, message: "Danh sách sản phẩm không hợp lệ" });
-  if (!["COD", "VNPAY", "ZALOPAY", "BANK_TRANSFER"].includes(req.body?.paymentMethod)) return res.status(400).json({ success: false, message: "Phương thức thanh toán không hợp lệ" });
+  if (!["COD", "ZALOPAY", "BANK_TRANSFER"].includes(req.body?.paymentMethod)) return res.status(400).json({ success: false, message: "Phương thức thanh toán không hợp lệ" });
   if (!paymentCapabilities()[req.body.paymentMethod].available) return res.status(503).json({ success: false, message: "Phương thức thanh toán này chưa được cấu hình để nhận đơn thực tế" });
 
   const shippingAddress = normalizeShippingAddress(req.body?.shippingAddress);
@@ -305,9 +305,18 @@ const verifyBankTransferPayment = async (req, res) => {
     await session.withTransaction(async () => {
       const order = await Order.findById(req.params.id).select("+stockDeducted +stockRestored").session(session);
       if (!order) throw new Error("ORDER_NOT_FOUND");
-      if (["cancelled", "completed"].includes(order.orderStatus)) throw new Error("ORDER_TERMINAL");
+      if (order.orderStatus === "cancelled") throw new Error("ORDER_TERMINAL");
       if (order.paymentMethod !== "BANK_TRANSFER") throw new Error("BANK_TRANSFER_ONLY");
       if (order.paymentStatus === "paid") {
+        verifiedOrder = order;
+        return;
+      }
+      // Đơn đã giao xong nhưng quên đối soát: chỉ ghi nhận đã nhận tiền, không đụng tồn kho vì hàng đã xuất
+      if (order.orderStatus === "completed") {
+        if (!["unpaid", "pending_verification"].includes(order.paymentStatus)) throw new Error("PAYMENT_NOT_PENDING_VERIFICATION");
+        order.paymentStatus = "paid";
+        order.paidAt = new Date();
+        await order.save({ session });
         verifiedOrder = order;
         return;
       }
@@ -356,8 +365,13 @@ const updateOrderStatus = async (req, res) => {
         if (!order) throw new Error("ORDER_NOT_FOUND");
         const transitions = { pending: ["confirmed"], confirmed: ["shipping"], shipping: ["completed"] };
         if (!transitions[order.orderStatus]?.includes(nextStatus)) throw new Error("INVALID_TRANSITION");
-        if (nextStatus === "confirmed" && ["VNPAY", "ZALOPAY", "BANK_TRANSFER"].includes(order.paymentMethod) && order.paymentStatus !== "paid") throw new Error("PAYMENT_REQUIRED");
+        if (nextStatus === "confirmed" && ["ZALOPAY", "BANK_TRANSFER"].includes(order.paymentMethod) && order.paymentStatus !== "paid") throw new Error("PAYMENT_REQUIRED");
         order.orderStatus = nextStatus;
+        if (nextStatus === "completed") {
+          order.completedAt = new Date();
+          // COD: giao thành công nghĩa là shipper đã thu tiền
+          if (order.paymentMethod === "COD" && order.paymentStatus === "unpaid") { order.paymentStatus = "paid"; order.paidAt = order.completedAt; }
+        }
         if (nextStatus === "confirmed" && order.voucher) {
           const voucher = await Voucher.findById(order.voucher).session(session);
           if (!voucher || (voucher.usageLimit !== null && voucher.usedCount >= voucher.usageLimit)) throw new Error("VOUCHER_LIMIT");

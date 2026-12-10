@@ -103,7 +103,7 @@ const run = async () => {
       ["cancelled", { orderStatus: "cancelled" }],
       ["completed", { orderStatus: "completed" }],
       ["COD", { paymentMethod: "COD" }],
-      ["VNPAY", { paymentMethod: "VNPAY" }],
+      ["ZALOPAY", { paymentMethod: "ZALOPAY" }],
     ]) {
       const order = await makeOrder(options);
       const result = await request(`/${order._id}/payment/verify`, { method: "PUT" });
@@ -112,8 +112,8 @@ const run = async () => {
 
     const bankUnpaid = await makeOrder({ paymentStatus: "unpaid" });
     assert((await request(`/${bankUnpaid._id}/status`, { method: "PUT", body: { orderStatus: "confirmed" } })).status === 400, "Unpaid bank order was confirmed");
-    const vnpayUnpaid = await makeOrder({ paymentMethod: "VNPAY", paymentStatus: "unpaid" });
-    assert((await request(`/${vnpayUnpaid._id}/status`, { method: "PUT", body: { orderStatus: "confirmed" } })).status === 400, "Unpaid VNPay order was confirmed");
+    const zalopayUnpaid = await makeOrder({ paymentMethod: "ZALOPAY", paymentStatus: "unpaid" });
+    assert((await request(`/${zalopayUnpaid._id}/status`, { method: "PUT", body: { orderStatus: "confirmed" } })).status === 400, "Unpaid ZaloPay order was confirmed");
     const cod = await makeOrder({ paymentMethod: "COD", paymentStatus: "unpaid" });
     assert((await request(`/${cod._id}/status`, { method: "PUT", body: { orderStatus: "confirmed" } })).status === 200, "COD confirmation regression");
     const bankPaid = await makeOrder({ paymentStatus: "paid" });

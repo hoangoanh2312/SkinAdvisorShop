@@ -52,7 +52,6 @@ const { paymentCapabilities } = require("../services/paymentCapabilities");
   // 6) Capabilities: sandbox ok in dev, never in production; keys never exposed.
   assert.equal(paymentCapabilities(process.env).ZALOPAY.mode, "sandbox");
   assert.equal(paymentCapabilities({ ...process.env, NODE_ENV: "production" }).ZALOPAY.available, false);
-  assert.equal(paymentCapabilities({ ...process.env, VNPAY_ENABLED: "false", VNP_TMN_CODE: "T", VNP_HASH_SECRET: "s", VNP_URL: "https://sandbox.vnpayment.vn/x", VNP_RETURN_URL: "https://x/r" }).VNPAY.available, false);
 
   // 7) Return flow: checksum -> authoritative query -> paid once; amount mismatch rejected.
   const order = { _id: "o1", total: 150000, paymentMethod: "ZALOPAY", orderStatus: "pending", paymentStatus: "unpaid", zalopayAppTransId: "261113_abc", items: [{ variant: "v1", quantity: 1 }], save: async () => {} };
@@ -82,5 +81,35 @@ const { paymentCapabilities } = require("../services/paymentCapabilities");
   remote = { status: "failed" };
   r = res(); await zalopayReturn({ query: { ...redirect } }, r); assert.equal(order.paymentStatus, "failed"); assert.equal(r.body.data.result, "failed");
 
-  console.log("ZALOPAY_OFFLINE_PASS: HMAC-SHA256, signed create/query, key2 callback+redirect, paid once, amount guard, sandbox gating");
+  // 8) Không có callback (chạy localhost): máy chủ tự hỏi ZaloPay và ghi nhận đã thanh toán
+  const { syncZalopayOrder, zalopayStatus } = require("../controllers/paymentController");
+  Object.assign(order, { paymentStatus: "unpaid", orderStatus: "pending", stockDeducted: false }); decremented = 0;
+  remote = { status: "processing" };
+  assert.equal(await syncZalopayOrder(order), "processing"); assert.equal(order.paymentStatus, "unpaid");
+  remote = { status: "paid", amount: 150000, zpTransId: "88" };
+  assert.equal(await syncZalopayOrder(order), "paid"); assert.equal(order.paymentStatus, "paid"); assert.equal(decremented, 1);
+  assert.equal(await syncZalopayOrder(order), "skipped", "đơn đã thanh toán không hỏi lại"); assert.equal(decremented, 1);
+  // Khách bấm "Tôi đã thanh toán, kiểm tra lại"
+  Object.assign(order, { paymentStatus: "unpaid", stockDeducted: false, user: { equals: (id) => id === "u1" } }); decremented = 0;
+  r = res(); await zalopayStatus({ params: { orderId: "507f1f77bcf86cd799439011" }, user: { _id: "u2", role: "customer" } }, r);
+  assert.equal(r.code, 403, "người khác không xem được đơn");
+  r = res(); await zalopayStatus({ params: { orderId: "507f1f77bcf86cd799439011" }, user: { _id: "u1", role: "customer" } }, r);
+  assert.equal(r.body.data.result, "success"); assert.equal(order.paymentStatus, "paid"); assert.equal(decremented, 1);
+  // Đơn quá hạn giữ hàng: hỏi ZaloPay trước, khách đã trả tiền thì không bị hủy
+  const R = require("../services/stockReservation");
+  const expired = { _id: "o1", paymentMethod: "ZALOPAY", orderStatus: "pending", paymentStatus: "unpaid", zalopayAppTransId: "261113_abc", total: 150000, reservedUntil: new Date(Date.now() - 60000) };
+  Object.assign(order, { paymentStatus: "unpaid", stockDeducted: false }); decremented = 0;
+  const origFind = Order.find, origFindOne = Order.findOne;
+  Order.find = () => ({ select() { return this; }, limit() { return this; }, lean: async () => [expired] });
+  Order.findOne = () => ({ select() { return this; }, session: async () => (order.paymentStatus === "unpaid" ? order : null) });
+  remote = { status: "paid", amount: 150000, zpTransId: "99" };
+  let released = await R.releaseExpiredReservations({ beforeRelease: (o) => syncZalopayOrder({ ...o, _id: order._id }) });
+  assert.equal(released, 0, "đơn đã trả tiền không bị hủy"); assert.equal(order.paymentStatus, "paid"); assert.equal(order.orderStatus, "pending");
+  // Chưa hỏi được ZaloPay (mất mạng) và mới quá hạn: chờ lượt sau, không hủy vội
+  Object.assign(order, { paymentStatus: "unpaid" });
+  released = await R.releaseExpiredReservations({ beforeRelease: async () => { throw new Error("ZALOPAY_TIMEOUT"); } });
+  assert.equal(released, 0); assert.equal(order.orderStatus, "pending");
+  Order.find = origFind; Order.findOne = origFindOne;
+
+  console.log("ZALOPAY_OFFLINE_PASS: HMAC-SHA256, signed create/query, key2 callback+redirect, paid once, amount guard, sandbox gating, tự đối soát khi không có callback");
 })().catch((error) => { console.error(error); process.exit(1); });

@@ -1,3 +1,4 @@
+// Đặt lại mật khẩu từ liên kết trong email (mã có hạn 30 phút; đổi xong các phiên đăng nhập cũ bị đăng xuất).
 import { LockKeyhole } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";

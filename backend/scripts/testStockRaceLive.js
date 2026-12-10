@@ -60,7 +60,7 @@ const line = (label, r) => console.log(`   ${label}: HTTP ${r.statusCode} — ${
     assert.ok(left >= 0);
     console.log(`   => Chỉ 1 đơn thành công, tồn kho còn ${left}, không bao giờ âm hay bán vượt. ĐẠT`);
 
-    const online = ["ZALOPAY", "BANK_TRANSFER", "VNPAY"].find((m) => paymentCapabilities()[m].available);
+    const online = ["ZALOPAY", "BANK_TRANSFER"].find((m) => paymentCapabilities()[m].available);
     if (online) {
       console.log(`\n3) Thanh toán online (${online}): đặt lại tồn 6, A đặt 5 nhưng CHƯA thanh toán`);
       await Variant.updateOne({ _id: variant._id }, { stock: 6 });
@@ -82,7 +82,7 @@ const line = (label, r) => console.log(`   ${label}: HTTP ${r.statusCode} — ${
       assert.equal(await stockOf(variant), 3);
       console.log("   => Hàng được giữ cho người đặt trước; quá hạn thì tự trả về kho cho người khác. ĐẠT");
     } else {
-      console.log("\n3) Bỏ qua kịch bản online vì chưa cấu hình ZaloPay / chuyển khoản / VNPay.");
+      console.log("\n3) Bỏ qua kịch bản online vì chưa cấu hình ZaloPay / chuyển khoản.");
     }
     console.log("\nSKINORA_STOCK_RACE_LIVE_PASS");
   } finally {

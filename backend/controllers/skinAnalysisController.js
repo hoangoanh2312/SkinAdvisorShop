@@ -12,6 +12,18 @@ const hasImageSignature = (buffer, mimeType) => {
   return false;
 };
 
+// Thông báo theo đúng nguyên nhân; chi tiết kỹ thuật chỉ ghi vào nhật ký máy chủ
+const PROVIDER_MESSAGES = {
+  SKIN_ANALYSIS_RATE_LIMITED: [429, "Gemini đang giới hạn số lượt phân tích (hết lượt miễn phí trong lúc này). Vui lòng thử lại sau ít phút"],
+  SKIN_ANALYSIS_PROVIDER_UNAVAILABLE: [503, "Gemini đang quá tải, vui lòng thử lại sau ít phút"],
+  SKIN_ANALYSIS_NETWORK: [503, "Máy chủ không kết nối được tới Gemini, vui lòng kiểm tra Internet rồi thử lại"],
+  SKIN_ANALYSIS_TIMEOUT: [504, "Gemini phản hồi quá lâu, vui lòng thử lại"],
+  SKIN_ANALYSIS_INVALID_RESPONSE: [502, "Gemini trả kết quả không hợp lệ, vui lòng thử lại"],
+  SKIN_ANALYSIS_NOT_CONFIGURED: [503, "Máy chủ chưa cấu hình Gemini (thiếu GEMINI_API_KEY hoặc GEMINI_MODEL)"],
+  SKIN_ANALYSIS_MODEL_NOT_FOUND: [503, "Tên mô hình Gemini trong cấu hình không tồn tại hoặc đã ngừng (kiểm tra GEMINI_MODEL)"],
+  SKIN_ANALYSIS_BAD_KEY_OR_REQUEST: [503, "Khóa Gemini không hợp lệ, hết hạn hoặc chưa được bật (kiểm tra GEMINI_API_KEY)"],
+};
+
 const analyzeSkin = async (req, res) => {
   if (!req.file) return res.status(400).json({ success: false, message: "Vui lòng chọn ảnh cần phân tích" });
   if (req.body?.consent !== "true") return res.status(400).json({ success: false, message: "Bạn cần đồng ý sử dụng ảnh để phân tích đặc điểm da" });
@@ -31,8 +43,11 @@ const analyzeSkin = async (req, res) => {
     return res.status(200).json({ success: true, data });
   } catch (error) {
     if (error instanceof SkinAnalysisProviderError) {
-      return res.status(503).json({ success: false, message: "Dịch vụ phân tích da đang tạm thời không khả dụng" });
+      console.warn(`[Phân tích da] ${error.code}${error.detail ? ` – ${error.detail}` : ""}`);
+      const [status, message] = PROVIDER_MESSAGES[error.code] || PROVIDER_MESSAGES.SKIN_ANALYSIS_PROVIDER_UNAVAILABLE;
+      return res.status(status).json({ success: false, code: error.code, message });
     }
+    console.error("[Phân tích da] lỗi không mong đợi:", error);
     return res.status(500).json({ success: false, message: "Không thể phân tích ảnh lúc này" });
   }
 };

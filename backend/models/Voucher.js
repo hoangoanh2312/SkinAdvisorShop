@@ -14,6 +14,8 @@ const voucherSchema = new mongoose.Schema(
     perUserLimit: { type: Number, default: null, min: 1 },
     usedCount: { type: Number, default: 0, min: 0 },
     isActive: { type: Boolean, default: true },
+    // Hiện trong trang "Mã giảm giá" cho khách tự lưu và sao chép; mã riêng (tặng cá nhân) để false
+    isPublic: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

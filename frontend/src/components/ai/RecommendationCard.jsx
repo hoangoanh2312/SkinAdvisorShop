@@ -1,3 +1,4 @@
+// Thẻ một sản phẩm được gợi ý sau khi phân tích da, kèm lý do vì sao hợp với làn da.
 import { ArrowRight, Star } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatCurrency } from "../../utils/formatters";

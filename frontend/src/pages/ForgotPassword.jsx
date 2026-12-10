@@ -1,3 +1,4 @@
+// Quên mật khẩu: nhập email để nhận liên kết đặt lại (máy chủ luôn trả cùng một thông báo để không lộ email nào đã đăng ký).
 import { Mail } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";

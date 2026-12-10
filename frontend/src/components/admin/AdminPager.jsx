@@ -1,3 +1,4 @@
+// Thanh phân trang dùng chung cho các bảng trong trang quản trị (Trang trước / Trang sau).
 export default function AdminPager({ pagination, onPage }) {
   if (!pagination || pagination.totalPages <= 1) return null;
   return <nav className="admin-pager" aria-label="Phân trang quản trị">

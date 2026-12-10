@@ -1,3 +1,4 @@
+// Tồn kho: xem số lượng theo dung tích, điều chỉnh nhập/xuất có ghi lý do, và lịch sử biến động kho.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';

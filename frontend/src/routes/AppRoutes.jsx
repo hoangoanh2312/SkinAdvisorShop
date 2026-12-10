@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import MainLayout from "../layouts/MainLayout";
 import AdminLayout from "../layouts/AdminLayout";
@@ -16,31 +17,43 @@ import Checkout from "../pages/Checkout";
 import Profile from "../pages/Profile";
 import Orders from "../pages/Orders";
 import NotFound from "../pages/NotFound";
-import Dashboard from "../pages/admin/Dashboard";
-import InventoryAdmin from "../pages/admin/InventoryAdmin";
-import ReturnsAdmin from "../pages/admin/ReturnsAdmin";
-import ReportsAdmin from "../pages/admin/ReportsAdmin";
-import AuditAdmin from "../pages/admin/AuditAdmin";
-import ReadinessAdmin from "../pages/admin/ReadinessAdmin";
-import LaunchReadinessAdmin from "../pages/admin/LaunchReadinessAdmin";
-import ProductsAdmin from "../pages/admin/ProductsAdmin";
-import ProductForm from "../pages/admin/ProductForm";
-import CategoriesAdmin from "../pages/admin/CategoriesAdmin";
-import OrdersAdmin from "../pages/admin/OrdersAdmin";
-import OrderAdminDetail from "../pages/admin/OrderAdminDetail";
-import UsersAdmin from "../pages/admin/UsersAdmin";
-import VouchersAdmin from "../pages/admin/VouchersAdmin";
-import BrandsAdmin from "../pages/admin/BrandsAdmin";
-import NewsletterAdmin from "../pages/admin/NewsletterAdmin";
+const Dashboard = lazy(() => import("../pages/admin/Dashboard"));
+const InventoryAdmin = lazy(() => import("../pages/admin/InventoryAdmin"));
+const ReturnsAdmin = lazy(() => import("../pages/admin/ReturnsAdmin"));
+const ReportsAdmin = lazy(() => import("../pages/admin/ReportsAdmin"));
+const AuditAdmin = lazy(() => import("../pages/admin/AuditAdmin"));
+const ReadinessAdmin = lazy(() => import("../pages/admin/ReadinessAdmin"));
+const LaunchReadinessAdmin = lazy(() => import("../pages/admin/LaunchReadinessAdmin"));
+const ProductsAdmin = lazy(() => import("../pages/admin/ProductsAdmin"));
+const ProductForm = lazy(() => import("../pages/admin/ProductForm"));
+const CategoriesAdmin = lazy(() => import("../pages/admin/CategoriesAdmin"));
+const OrdersAdmin = lazy(() => import("../pages/admin/OrdersAdmin"));
+const OrderAdminDetail = lazy(() => import("../pages/admin/OrderAdminDetail"));
+const UsersAdmin = lazy(() => import("../pages/admin/UsersAdmin"));
+const VouchersAdmin = lazy(() => import("../pages/admin/VouchersAdmin"));
+const BrandsAdmin = lazy(() => import("../pages/admin/BrandsAdmin"));
+const NewsletterAdmin = lazy(() => import("../pages/admin/NewsletterAdmin"));
 import UnsubscribePage from "../pages/UnsubscribePage";
 import ContactPage from "../pages/ContactPage";
-import ContactAdmin from "../pages/admin/ContactAdmin";
+import VouchersPage from "../pages/VouchersPage";
+const ContactAdmin = lazy(() => import("../pages/admin/ContactAdmin"));
 import OrderDetail from "../pages/OrderDetail";
 import PaymentResult from "../pages/PaymentResult";
 import BankTransfer from "../pages/BankTransfer";
 import Wishlist from "../pages/Wishlist";
 import { AboutPage, CommitmentsPage, FaqPage, ShippingReturnsPage } from "../pages/InfoPages";
 import { AdminRoute, CustomerRoute, ProtectedRoute } from "../components/common/RouteGuards";
+// Tối ưu tải trang: các trang quản trị được tách thành file JS riêng (React.lazy + import động).
+// Khách hàng không bao giờ phải tải mã của khu vực admin; admin chỉ tải trang nào mở trang đó.
+// Suspense hiện chữ "Đang tải..." (cùng kiểu .admin-state của các trang admin) trong lúc tải file.
+const adminPage = (page) => <Suspense fallback={<div className="admin-state">Đang tải...</div>}>{page}</Suspense>;
+
+// Bản đồ đường dẫn của toàn bộ web.
+// - MainLayout: khung trang khách (header, footer). AdminLayout: khung trang quản trị (menu bên trái).
+// - ProtectedRoute: phải đăng nhập. CustomerRoute: phải là khách hàng (admin không mua hàng).
+//   AdminRoute: phải có vai trò admin.
+// Lưu ý khi bảo vệ: chặn ở frontend chỉ để giao diện hợp lý; quyền thật được backend kiểm tra
+// lại bằng JWT + vai trò (backend/middleware/authMiddleware.js), gọi thẳng API cũng không vượt qua được.
 export default function AppRoutes() {
   return (
     <Routes>
@@ -62,6 +75,7 @@ export default function AppRoutes() {
         <Route path="/cam-ket" element={<CommitmentsPage />} />
         <Route path="/huy-nhan-ban-tin" element={<UnsubscribePage />} />
         <Route path="/lien-he" element={<ContactPage />} />
+        <Route path="/ma-giam-gia" element={<VouchersPage />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/profile" element={<Profile />} />
           <Route path="/skin-analysis" element={<SkinAnalysis />} />
@@ -76,24 +90,24 @@ export default function AppRoutes() {
       </Route>
       <Route element={<AdminRoute />}>
       <Route path="/admin" element={<AdminLayout />}>
-        <Route index element={<Dashboard />} />
-        <Route path="products" element={<ProductsAdmin />} />
-        <Route path="products/new" element={<ProductForm />} />
-        <Route path="products/:id/edit" element={<ProductForm />} />
-        <Route path="categories" element={<CategoriesAdmin />} />
-        <Route path="brands" element={<BrandsAdmin />} />
-        <Route path="orders" element={<OrdersAdmin />} />
-        <Route path="orders/:id" element={<OrderAdminDetail />} />
-        <Route path="users" element={<UsersAdmin />} />
-        <Route path="vouchers" element={<VouchersAdmin />} />
-        <Route path="newsletter" element={<NewsletterAdmin />} />
-        <Route path="contact" element={<ContactAdmin />} />
-        <Route path="inventory" element={<InventoryAdmin />} />
-        <Route path="returns" element={<ReturnsAdmin />} />
-        <Route path="reports" element={<ReportsAdmin />} />
-        <Route path="audit" element={<AuditAdmin />} />
-        <Route path="readiness" element={<ReadinessAdmin />} />
-        <Route path="launch-readiness" element={<LaunchReadinessAdmin />} />
+        <Route index element={adminPage(<Dashboard />)} />
+        <Route path="products" element={adminPage(<ProductsAdmin />)} />
+        <Route path="products/new" element={adminPage(<ProductForm />)} />
+        <Route path="products/:id/edit" element={adminPage(<ProductForm />)} />
+        <Route path="categories" element={adminPage(<CategoriesAdmin />)} />
+        <Route path="brands" element={adminPage(<BrandsAdmin />)} />
+        <Route path="orders" element={adminPage(<OrdersAdmin />)} />
+        <Route path="orders/:id" element={adminPage(<OrderAdminDetail />)} />
+        <Route path="users" element={adminPage(<UsersAdmin />)} />
+        <Route path="vouchers" element={adminPage(<VouchersAdmin />)} />
+        <Route path="newsletter" element={adminPage(<NewsletterAdmin />)} />
+        <Route path="contact" element={adminPage(<ContactAdmin />)} />
+        <Route path="inventory" element={adminPage(<InventoryAdmin />)} />
+        <Route path="returns" element={adminPage(<ReturnsAdmin />)} />
+        <Route path="reports" element={adminPage(<ReportsAdmin />)} />
+        <Route path="audit" element={adminPage(<AuditAdmin />)} />
+        <Route path="readiness" element={adminPage(<ReadinessAdmin />)} />
+        <Route path="launch-readiness" element={adminPage(<LaunchReadinessAdmin />)} />
       </Route>
       </Route>
       <Route path="*" element={<NotFound />} />

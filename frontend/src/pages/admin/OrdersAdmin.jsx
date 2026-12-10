@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import axiosClient from "../../api/axiosClient";
 import { displayOrderCode, formatCurrency, formatDate, orderStatusLabel, paymentStatusLabel } from "../../utils/formatters";
 
-const paymentMethodLabel = { COD: "COD", VNPAY: "VNPay", ZALOPAY: "ZaloPay", BANK_TRANSFER: "Chuyển khoản" };
+const paymentMethodLabel = { COD: "COD", ZALOPAY: "ZaloPay", BANK_TRANSFER: "Chuyển khoản" };
 
 export default function OrdersAdmin() {
   const [orders, setOrders] = useState([]);

@@ -452,3 +452,38 @@
 .inventory-import-actions{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
 .inventory-import-actions small{color:#8c2b2b}
 .inventory-import .admin-state{padding:10px 14px!important;text-align:left;min-height:0!important}.inventory-import-table td:nth-child(4){white-space:nowrap}
+.admin-revenue-note { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: #fff8e1; color: #6a4b00; font-size: 14px; }
+.admin-reconcile table td:nth-child(2), .admin-reconcile table td:nth-child(3) { white-space: nowrap; text-align: right; }
+.admin-reconcile tr.is-minus td { color: #a0303f; }
+.admin-reconcile tr.is-total td { font-weight: 700; border-top: 2px solid #ddd; }
+.admin-reconcile small { color: #777; }
+
+/* Biểu đồ trang Tổng quan */
+.admin-chart-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 18px; margin: 18px 0; }
+.admin-chart-card { margin: 0; }
+.admin-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.admin-chart-head h3 { margin: 0; }
+.admin-chart-head p { margin: 0; color: #6f5b63; font-size: 14px; }
+.admin-chart-hint { min-height: 20px; font-size: 13px; color: #6f5b63; margin-bottom: 6px; }
+.admin-chart-svg { width: 100%; height: auto; display: block; }
+.admin-chart-svg .grid { stroke: #efe3e8; stroke-width: 1; }
+.admin-chart-svg .baseline { stroke: #b9a3ad; stroke-width: 1; }
+.admin-chart-svg .axis { font-size: 11px; fill: #7d6a72; }
+.admin-chart-svg .bar { fill: #7a3b5e; opacity: .85; transition: opacity .15s; }
+.admin-chart-svg .bar.is-active { opacity: 1; fill: #5d2a47; }
+.admin-donut { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.admin-donut svg { width: 170px; height: 170px; flex: none; }
+.admin-donut .donut-total { font-size: 26px; font-weight: 700; fill: #2b1d23; }
+.admin-donut .donut-sub { font-size: 11px; fill: #7d6a72; }
+.admin-chart-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; flex: 1; min-width: 180px; }
+.admin-chart-legend li { display: grid; grid-template-columns: 12px 1fr auto 40px; align-items: center; gap: 8px; font-size: 14px; }
+.admin-chart-legend i { width: 12px; height: 12px; border-radius: 3px; }
+.admin-chart-legend small { color: #7d6a72; text-align: right; }
+.admin-barlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.admin-barlist-label { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; margin-bottom: 4px; }
+.admin-barlist-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-barlist-label b { flex: none; }
+.admin-barlist-track { height: 10px; border-radius: 6px; background: #f3e9ed; overflow: hidden; }
+.admin-barlist-track div { height: 100%; border-radius: 6px; min-width: 4px; }
+@media (max-width: 900px) { .admin-chart-grid { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .admin-chart-svg .axis { font-size: 20px; } }

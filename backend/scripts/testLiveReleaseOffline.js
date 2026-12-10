@@ -17,15 +17,14 @@ const original = { productFind: Product.find, variantFind: Variant.find,
 const user = '507f1f77bcf86cd799439011';
 const other = '507f191e810c19729de860ea';
 const response = () => ({ statusCode: 200, headers: {}, set(k,v){this.headers[k]=v;return this;}, status(c){this.statusCode=c;return this;}, json(v){this.body=v;return this;} });
-const env = { VNP_TMN_CODE: 'ABC', VNP_HASH_SECRET: 'secret', VNP_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', VNP_RETURN_URL: 'http://localhost:5173/payment/result', BANK_CODE: 'VCB', BANK_ACCOUNT_NO: '123456789', BANK_ACCOUNT_NAME: 'SKINORA' };
+const env = { ZALOPAY_APP_ID: '2554', ZALOPAY_KEY1: 'secret-key1-value', ZALOPAY_KEY2: 'secret-key2-value', ZALOPAY_ENDPOINT: 'https://sb-openapi.zalopay.vn/v2', BANK_CODE: 'VCB', BANK_ACCOUNT_NO: '123456789', BANK_ACCOUNT_NAME: 'SKINORA' };
 const test = async () => {
   assert.equal(paymentCapabilities({}).COD.available, true);
   assert.equal(paymentCapabilities({}).BANK_TRANSFER.available, false);
-  assert.equal(paymentCapabilities({}).VNPAY.available, false);
   assert.equal(paymentCapabilities(env).BANK_TRANSFER.available, true);
-  assert.equal(paymentCapabilities(env).VNPAY.mode, 'sandbox');
-  assert.equal(paymentCapabilities({ ...env, NODE_ENV: 'production' }).VNPAY.available, false, 'Sandbox forbidden in production');
-  assert.equal(paymentCapabilities({ ...env, NODE_ENV: 'production', VNP_URL: 'https://pay.vnpay.vn', VNP_RETURN_URL: 'https://skinora.example/payment/result', VNP_IPN_URL: 'https://api.skinora.example/api/payments/vnpay/ipn' }).VNPAY.mode, 'live');
+  assert.equal(paymentCapabilities(env).ZALOPAY.mode, 'sandbox');
+  assert.equal(paymentCapabilities({ ...env, NODE_ENV: 'production' }).ZALOPAY.available, false, 'Sandbox forbidden in production');
+  assert.equal(paymentCapabilities(env).VNPAY, undefined, 'VNPay removed');
   assert.doesNotThrow(() => assertProductionSafety({ NODE_ENV: 'development' }));
   assert.throws(() => assertProductionSafety({ NODE_ENV: 'production', JWT_SECRET: 'short', CORS_ORIGINS: 'https://skinora.vn', MONGO_URI: 'mongodb://localhost:27017/skinora_prod' }), /JWT_SECRET/);
   assert.throws(() => assertProductionSafety({ NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(40), CORS_ORIGINS: 'http://skinora.vn', MONGO_URI: 'mongodb://localhost:27017/skinora_prod' }), /CORS/);
@@ -57,7 +56,7 @@ const test = async () => {
   const report = response(); await launchReadiness({}, report);
   assert.equal(report.statusCode, 200); assert.equal(report.body.data.inventory.missingPrices, 1);
   assert.equal(report.body.data.inventory.sellableProducts, 0);
-  assert(!JSON.stringify(report.body).includes(env.VNP_HASH_SECRET), 'No gateway secret leaks into readiness');
+  assert(!JSON.stringify(report.body).includes(env.ZALOPAY_KEY1), 'No gateway secret leaks into readiness');
 
   const server = createApp().listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
@@ -66,7 +65,7 @@ const test = async () => {
     const methods = await fetch(`${base}/api/payments/methods`);
     assert.equal(methods.status, 200);
     const publicBody = await methods.json();
-    assert.deepEqual(Object.keys(publicBody.data).sort(), ['BANK_TRANSFER','COD','VNPAY','ZALOPAY']);
+    assert.deepEqual(Object.keys(publicBody.data).sort(), ['BANK_TRANSFER','COD','ZALOPAY']);
     assert.ok(!JSON.stringify(publicBody).match(/key1|key2|PcY4|kLtg/i), 'ZaloPay keys never reach the browser');
     const unauthorized = await fetch(`${base}/api/ai/skin-analysis/history`);
     assert.equal(unauthorized.status, 401, 'AI history requires authentication');

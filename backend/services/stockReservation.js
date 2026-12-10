@@ -1,5 +1,5 @@
 // Giữ hàng cho đơn chờ thanh toán online.
-// Khi đặt hàng, kho đã bị trừ ngay (xem orderController.createOrder). Đơn ZaloPay/VNPay chưa thanh toán
+// Khi đặt hàng, kho đã bị trừ ngay (xem orderController.createOrder). Đơn ZaloPay chưa thanh toán
 // được giữ PAYMENT_HOLD_MINUTES phút, đơn chuyển khoản BANK_TRANSFER_HOLD_HOURS giờ. Quá hạn mà chưa trả tiền
 // (hoặc cổng báo thanh toán thất bại) thì đơn tự hủy và số lượng được cộng trả lại kho cho khách khác mua.
 const mongoose = require("mongoose");
@@ -7,7 +7,7 @@ const Order = require("../models/Order");
 const Variant = require("../models/Variant");
 const { recordStockMovement } = require("./stockLedger");
 
-const ONLINE_METHODS = ["VNPAY", "ZALOPAY", "BANK_TRANSFER"];
+const ONLINE_METHODS = ["ZALOPAY", "BANK_TRANSFER"];
 const positive = (value, fallback) => { const n = Number(value); return Number.isFinite(n) && n > 0 ? n : fallback; };
 const holdMs = (method) => method === "BANK_TRANSFER"
   ? positive(process.env.BANK_TRANSFER_HOLD_HOURS, 24) * 3600 * 1000
@@ -43,10 +43,25 @@ const expiredFilter = (now) => ({
 });
 
 /** Hủy các đơn quá hạn giữ hàng và hoàn kho. Mỗi đơn một transaction; kiểm tra lại điều kiện bên trong để an toàn khi chạy song song. */
-const releaseExpiredReservations = async ({ now = new Date(), limit = 50 } = {}) => {
-  const candidates = await Order.find(expiredFilter(now)).select("_id").limit(limit).lean();
+// Thời gian chờ thêm khi chưa hỏi được cổng thanh toán (mất mạng, cổng lỗi) trước khi vẫn hủy đơn
+const VERIFY_GRACE_MS = 30 * 60 * 1000;
+
+/** beforeRelease(order): hỏi lại cổng thanh toán trước khi hủy, tránh hủy nhầm đơn khách đã trả tiền
+ *  nhưng cổng chưa báo về (chạy localhost không nhận được callback, khách đóng trình duyệt sớm). */
+const releaseExpiredReservations = async ({ now = new Date(), limit = 50, beforeRelease } = {}) => {
+  const candidates = await Order.find(expiredFilter(now)).select("_id paymentMethod paymentStatus orderStatus zalopayAppTransId total reservedUntil").limit(limit).lean();
   let released = 0;
-  for (const { _id } of candidates) {
+  for (const candidate of candidates) {
+    const { _id } = candidate;
+    if (beforeRelease) {
+      try { await beforeRelease(candidate); }
+      catch (error) {
+        if (now - new Date(candidate.reservedUntil) < VERIFY_GRACE_MS) {
+          console.warn(`[stock-reservation] Chưa hỏi được cổng thanh toán cho đơn ${_id}, thử lại lượt sau: ${error.code || error.message}`);
+          continue;
+        }
+      }
+    }
     const session = await mongoose.startSession();
     try {
       await session.withTransaction(async () => {
@@ -64,9 +79,9 @@ const releaseExpiredReservations = async ({ now = new Date(), limit = 50 } = {})
 };
 
 let timer = null;
-const startReservationSweeper = (intervalMs = 60 * 1000) => {
+const startReservationSweeper = (intervalMs = 60 * 1000, { beforeRelease } = {}) => {
   if (timer) return timer;
-  const tick = () => releaseExpiredReservations()
+  const tick = () => releaseExpiredReservations({ beforeRelease })
     .then((n) => { if (n) console.log(`[stock-reservation] Đã hủy ${n} đơn quá hạn thanh toán và hoàn kho`); })
     .catch((error) => console.error(`[stock-reservation] ${error.message}`));
   timer = setInterval(tick, intervalMs);

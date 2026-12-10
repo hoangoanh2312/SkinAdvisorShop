@@ -1,3 +1,4 @@
+// Quản lý thương hiệu: thêm, sửa, ẩn/hiện (ẩn thay vì xóa để không làm hỏng sản phẩm đang tham chiếu).
 import { useCallback, useEffect, useState } from "react";
 import axiosClient from "../../api/axiosClient";
 import AdminPager from "../../components/admin/AdminPager";

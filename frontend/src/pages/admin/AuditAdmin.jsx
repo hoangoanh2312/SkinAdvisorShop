@@ -1,3 +1,4 @@
+// Nhật ký thao tác quản trị: ai làm gì, lúc nào (phục vụ truy vết).
 import { useCallback, useEffect, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
 import { formatDate } from '../../utils/formatters';

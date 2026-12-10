@@ -1,3 +1,4 @@
+// Quản lý danh mục sản phẩm: thêm, sửa, ẩn/hiện.
 import { useCallback, useEffect, useState } from "react";
 import axiosClient from "../../api/axiosClient";
 import AdminPager from "../../components/admin/AdminPager";

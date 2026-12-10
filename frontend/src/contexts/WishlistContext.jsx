@@ -4,6 +4,13 @@ import axiosClient, { apiErrorMessage } from "../api/axiosClient";
 import { useAuth } from "./AuthContext";
 import { WishlistContext } from "./wishlistState";
 
+// Server là nguồn dữ liệu duy nhất. Không dùng localStorage chung vì mỗi tài khoản
+// phải nhìn thấy đúng danh sách của mình sau khi đăng xuất/đăng nhập lại.
+const fetchWishlist = async () => {
+  const { data } = await axiosClient.get("/wishlist", { sessionProtected: true });
+  return data.data.products || [];
+};
+
 function WishlistSession({ children, userId, role }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -16,12 +23,13 @@ function WishlistSession({ children, userId, role }) {
 
   const refresh = useCallback(async () => {
     if (!userId || role !== "customer") return;
+    // Nếu hai request kết thúc ngược thứ tự, chỉ kết quả mới nhất được ghi vào state.
     const requestId = ++requestRef.current;
     setStatus("loading");
     try {
-      const { data } = await axiosClient.get("/wishlist", { sessionProtected: true });
+      const items = await fetchWishlist();
       if (requestId !== requestRef.current) return;
-      setProducts(data.data.products || []);
+      setProducts(items);
       setStatus("ready");
     } catch {
       if (requestId !== requestRef.current) return;
@@ -34,8 +42,8 @@ function WishlistSession({ children, userId, role }) {
     if (!userId || role !== "customer") return undefined;
     const requestId = ++requestRef.current;
     let active = true;
-    axiosClient.get("/wishlist", { sessionProtected: true })
-      .then(({ data }) => { if (active && requestId === requestRef.current) { setProducts(data.data.products || []); setStatus("ready"); } })
+    fetchWishlist()
+      .then((items) => { if (active && requestId === requestRef.current) { setProducts(items); setStatus("ready"); } })
       .catch(() => { if (active && requestId === requestRef.current) { setStatus("error"); setMessage("Không thể tải sản phẩm yêu thích. Vui lòng thử lại."); } });
     return () => { active = false; };
   }, [userId, role]);

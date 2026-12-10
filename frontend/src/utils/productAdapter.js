@@ -12,7 +12,8 @@ export const normalizeProduct = (product = {}, variants = product.variants || []
   description: isInternalNote(product.description) ? "" : (product.description || ""),
   id: product._id || product.id,
   categoryName: product.category?.name || "",
-  // A public listing must not quote Product.basePrice when its SKU price is unverified.
+  // Giá catalog do backend tổng hợp từ Variant/SKU. Chỉ dùng basePrice cho dữ liệu cũ
+  // chưa có catalogPrice; checkout vẫn tính lại giá trên server trong transaction.
   price: Object.hasOwn(product, "catalogPrice") ? product.catalogPrice : (product.basePrice ?? product.price ?? null),
   salePrice: Object.hasOwn(product, "catalogSalePrice") ? product.catalogSalePrice : (product.salePrice ?? product.basePrice ?? product.price ?? null),
   rating: product.averageRating ?? product.rating ?? 0,

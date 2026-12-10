@@ -48,13 +48,14 @@ const iou = (a, b) => {
   return union > 0 ? inter / union : 0;
 };
 
-// NMS độc lập theo lớp, sau đó gộp các khung trùng khác lớp (một nốt chỉ đếm một lần).
-const nms = (boxes, iouThreshold = IOU_THRESHOLD, limit = MAX_DETECTIONS) => {
+// NMS theo lớp, sau đó gộp các khung trùng khác lớp (một nốt chỉ đếm một lần).
+// agnostic=true: bỏ qua lớp hoàn toàn (dùng khi lớp không phải loại mụn của từng nốt).
+const nms = (boxes, iouThreshold = IOU_THRESHOLD, limit = MAX_DETECTIONS, agnostic = false) => {
   const sorted = [...boxes].sort((a, b) => b.confidence - a.confidence);
   const kept = [];
   for (const box of sorted) {
     if (kept.length >= limit) break;
-    const overlapSame = kept.some((k) => k.classId === box.classId && iou(k, box) > iouThreshold);
+    const overlapSame = kept.some((k) => (agnostic || k.classId === box.classId) && iou(k, box) > iouThreshold);
     const overlapAny = kept.some((k) => iou(k, box) > 0.7);
     if (!overlapSame && !overlapAny) kept.push(box);
   }
@@ -62,7 +63,7 @@ const nms = (boxes, iouThreshold = IOU_THRESHOLD, limit = MAX_DETECTIONS) => {
 };
 
 // Giải mã đầu ra YOLOv8/YOLO11 dạng [1, 4 + nc, N] (cx, cy, w, h trên ảnh letterbox + điểm từng lớp).
-const decodeYoloOutput = (data, dims, { numClasses, letterbox, width, height, confThreshold = CONF_THRESHOLD }) => {
+const decodeYoloOutput = (data, dims, { numClasses, letterbox, width, height, confThreshold = CONF_THRESHOLD, agnostic = false }) => {
   const [, channels, anchors] = dims;
   if (channels !== 4 + numClasses) throw new Error(`ACNE_MODEL_SHAPE_MISMATCH: ${channels} != ${4 + numClasses}`);
   const candidates = [];
@@ -82,12 +83,15 @@ const decodeYoloOutput = (data, dims, { numClasses, letterbox, width, height, co
     if (x2 - x1 < 1 || y2 - y1 < 1) continue;
     candidates.push({ x1, y1, x2, y2, confidence: best, classId });
   }
-  return nms(candidates);
+  return nms(candidates, IOU_THRESHOLD, MAX_DETECTIONS, agnostic);
 };
 
-// Chuẩn hóa về tọa độ 0..1 của ảnh + nhãn tiếng Việt để trả cho frontend.
-const toDetections = (boxes, { width, height, names }) => boxes.map((box) => {
-  const group = classGroup(names[box.classId]);
+// Bản ACNE04 trên Roboflow gán lớp theo MỨC ĐỘ MỤN CỦA CẢ ẢNH (level0..3), không phải loại mụn của từng nốt
+// (ảnh "levle0_*" có mọi nốt là "whitehead and blackhead"). Khi đó chỉ hiển thị "Nốt mụn" để không ghi sai loại.
+// Chỉ khi metadata khai báo lesionTypes=true (dataset gán loại theo từng nốt) mới hiển thị loại mụn.
+const SINGLE_GROUP = { key: "acne", label: "Nốt mụn" };
+const toDetections = (boxes, { width, height, names, lesionTypes = false }) => boxes.map((box) => {
+  const group = lesionTypes ? classGroup(names[box.classId]) : SINGLE_GROUP;
   const round = (n) => Math.round(n * 10000) / 10000;
   return {
     x: round(box.x1 / width), y: round(box.y1 / height),
@@ -127,27 +131,74 @@ const loadModel = () => {
   return sessionPromise;
 };
 
-const detectAcne = async (buffer) => {
-  if (override) return override(buffer);
-  const model = await loadModel();
-  if (!model.available) return { available: false, reason: model.reason };
-  const started = Date.now();
+// Chia vùng cần quét thành các ô chồng lấn: nốt mụn rất nhỏ, nếu thu cả ảnh 1600px về 640px
+// thì mỗi nốt chỉ còn vài pixel. Mỗi ô được chạy ở độ phân giải đầy đủ của mô hình (kỹ thuật kiểu SAHI).
+const planTiles = (region, size, overlap = 0.25) => {
+  const longSide = Math.max(region.width, region.height);
+  if (longSide <= size * 1.25) return [region];
+  const cols = Math.min(3, Math.ceil(region.width / (size * (1 - overlap)) - overlap));
+  const rows = Math.min(3, Math.ceil(region.height / (size * (1 - overlap)) - overlap));
+  const tw = Math.min(region.width, Math.ceil(region.width / (cols - (cols - 1) * overlap)));
+  const th = Math.min(region.height, Math.ceil(region.height / (rows - (rows - 1) * overlap)));
+  const tiles = [];
+  for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) {
+    const left = cols === 1 ? region.left : region.left + Math.round((c * (region.width - tw)) / (cols - 1));
+    const top = rows === 1 ? region.top : region.top + Math.round((r * (region.height - th)) / (rows - 1));
+    tiles.push({ left, top, width: tw, height: th });
+  }
+  return tiles;
+};
+
+// Vùng khuôn mặt (0..1, từ Gemini) nới rộng 12% để không cắt mất trán/cằm.
+const faceRegion = (faceBox, width, height) => {
+  if (!faceBox || !(faceBox.width > 0) || !(faceBox.height > 0)) return { left: 0, top: 0, width, height };
+  const mx = faceBox.width * 0.12; const my = faceBox.height * 0.12;
+  const left = Math.max(0, Math.floor((faceBox.x - mx) * width));
+  const top = Math.max(0, Math.floor((faceBox.y - my) * height));
+  const right = Math.min(width, Math.ceil((faceBox.x + faceBox.width + mx) * width));
+  const bottom = Math.min(height, Math.ceil((faceBox.y + faceBox.height + my) * height));
+  if (right - left < 32 || bottom - top < 32) return { left: 0, top: 0, width, height };
+  return { left, top, width: right - left, height: bottom - top };
+};
+
+const runTile = async (model, oriented, info, tile, confThreshold, agnostic) => {
   const { sharp, ort, session, meta, imgsz } = model;
-  // Xoay theo EXIF giống trình duyệt hiển thị, để khung khớp với ảnh người dùng thấy.
-  const { data: oriented, info } = await sharp(buffer, { failOn: "none" }).rotate().toColourspace("srgb").removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { width, height } = info;
-  const lb = letterboxParams(width, height, imgsz);
-  const rgb = await sharp(oriented, { raw: { width, height, channels: info.channels } }).resize(lb.newWidth, lb.newHeight, { fit: "fill" })
+  const lb = letterboxParams(tile.width, tile.height, imgsz);
+  const rgb = await sharp(oriented, { raw: { width: info.width, height: info.height, channels: info.channels } })
+    .extract(tile).resize(lb.newWidth, lb.newHeight, { fit: "fill" })
     .extend({ top: lb.top, bottom: lb.bottom, left: lb.left, right: lb.right, background: { r: PAD_VALUE, g: PAD_VALUE, b: PAD_VALUE } })
     .removeAlpha().raw().toBuffer();
   const input = new ort.Tensor("float32", toChwTensor(rgb, imgsz), [1, 3, imgsz, imgsz]);
   const outputs = await session.run({ [session.inputNames[0]]: input });
   const output = outputs[session.outputNames[0]];
-  const boxes = decodeYoloOutput(output.data, output.dims, { numClasses: meta.names.length, letterbox: lb, width, height });
+  return decodeYoloOutput(output.data, output.dims, { numClasses: meta.names.length, letterbox: lb, width: tile.width, height: tile.height, confThreshold, agnostic })
+    .map((b) => ({ ...b, x1: b.x1 + tile.left, x2: b.x2 + tile.left, y1: b.y1 + tile.top, y2: b.y2 + tile.top }));
+};
+
+/** options: faceBox {x,y,width,height} 0..1 (để cắt vùng mặt), tiled (mặc định true), confThreshold. */
+const detectAcne = async (buffer, options = {}) => {
+  if (override) return override(buffer, options);
+  const model = await loadModel();
+  if (!model.available) return { available: false, reason: model.reason };
+  const started = Date.now();
+  const { sharp, meta, imgsz } = model;
+  // Ưu tiên: tham số gọi hàm > biến môi trường ACNE_CONF_THRESHOLD > ngưỡng F1 tốt nhất lưu trong acne_yolo.json > 0,25
+  const metaConf = Number(meta.confThreshold);
+  const confThreshold = options.confThreshold ?? (process.env.ACNE_CONF_THRESHOLD || !(metaConf > 0 && metaConf < 1) ? CONF_THRESHOLD : metaConf);
+  // Xoay theo EXIF giống trình duyệt hiển thị, để khung khớp với ảnh người dùng thấy.
+  const { data: oriented, info } = await sharp(buffer, { failOn: "none" }).rotate().toColourspace("srgb").removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  const lesionTypes = meta.lesionTypes === true;
+  const region = faceRegion(options.faceBox, width, height);
+  const tiles = options.tiled === false ? [{ left: 0, top: 0, width, height }] : planTiles(region, imgsz);
+  let boxes = [];
+  for (const tile of tiles) boxes = boxes.concat(await runTile(model, oriented, info, tile, confThreshold, !lesionTypes));
+  boxes = nms(boxes, IOU_THRESHOLD, MAX_DETECTIONS, !lesionTypes);
   return {
     available: true,
-    detections: toDetections(boxes, { width, height, names: meta.names }),
+    detections: toDetections(boxes, { width, height, names: meta.names, lesionTypes }),
     image: { width, height },
+    scan: { tiles: tiles.length, region: { x: region.left / width, y: region.top / height, width: region.width / width, height: region.height / height }, confThreshold },
     model: { name: meta.name || "acne_yolo", architecture: meta.architecture || "yolo", trainedAt: meta.trainedAt || null, metrics: meta.metrics ? { map50: meta.metrics.map50, precision: meta.metrics.precision, recall: meta.metrics.recall } : null },
     inferenceMs: Date.now() - started,
   };
@@ -162,5 +213,5 @@ const resetAcneDetectorCache = () => { sessionPromise = null; };
 
 module.exports = {
   detectAcne, getAcneDetectorStatus, setAcneDetectorForTests, resetAcneDetectorCache,
-  letterboxParams, toChwTensor, decodeYoloOutput, nms, iou, toDetections, classGroup, CLASS_GROUPS,
+  letterboxParams, toChwTensor, decodeYoloOutput, nms, iou, toDetections, classGroup, CLASS_GROUPS, planTiles, faceRegion,
 };

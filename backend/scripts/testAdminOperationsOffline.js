@@ -9,7 +9,7 @@ const User = require('../models/User');
 const jwt = require('jsonwebtoken');
 
 async function main() {
-  assert.equal(parseRange({ from: '2026-11-01', to: '2026-11-02' }).end.toISOString(), '2026-11-03T00:00:00.000Z');
+  assert.equal(parseRange({ from: '2026-11-01', to: '2026-11-02' }).end.toISOString(), '2026-11-02T17:00:00.000Z', 'hết ngày 02/11 theo giờ Việt Nam');
   assert.equal(parseRange({ from: '2026-02-30', to: '2026-03-10' }), null);
   assert.equal(parseRange({ from: '2026-12-31', to: '2026-01-01' }), null);
   assert.equal(parseRange({ from: '2020-01-01', to: '2026-01-01' }), null);

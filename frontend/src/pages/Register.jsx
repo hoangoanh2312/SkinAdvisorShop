@@ -1,3 +1,4 @@
+// Đăng ký tài khoản khách hàng (máy chủ mã hóa mật khẩu bằng bcrypt trước khi lưu).
 import { LockKeyhole, Mail, UserRound } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";

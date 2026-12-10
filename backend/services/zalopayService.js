@@ -115,4 +115,6 @@ const verifyRedirect = (query = {}) => {
   return Boolean(c.key2) && safeEqual(query.checksum, hmac(c.key2, fields.join("|")));
 };
 
-module.exports = { createGatewayOrder, queryOrderStatus, verifyCallback, verifyRedirect, isConfigured, isSandbox, createAppTransId, hmac, ZalopayError, SANDBOX_ENDPOINT };
+const zalopayCallbackUrl = () => config().callbackUrl;
+
+module.exports = { zalopayCallbackUrl, createGatewayOrder, queryOrderStatus, verifyCallback, verifyRedirect, isConfigured, isSandbox, createAppTransId, hmac, ZalopayError, SANDBOX_ENDPOINT };

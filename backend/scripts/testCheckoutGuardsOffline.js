@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { createOrder } = require('../controllers/orderController');
 const { validateVariantValues } = require('../controllers/variantController');
-const { isVnpayOrderPayable, publicOrderResult } = require('../controllers/paymentController');
+const { isOnlineOrderPayable } = require('../controllers/paymentController');
 
 function mockResponse() {
   return {
@@ -36,14 +36,12 @@ async function checkBadItems(items) {
   assert.equal(validateVariantValues({ price: 150 }, { price: 100, salePrice: 120 }), null);
   assert.equal(validateVariantValues({ isActive: 'false' }), 'Trạng thái phiên bản không hợp lệ');
 
-  const order = { paymentMethod: 'VNPAY', orderStatus: 'pending', paymentStatus: 'unpaid' };
-  assert.equal(isVnpayOrderPayable(order), true);
+  const order = { paymentMethod: 'ZALOPAY', orderStatus: 'pending', paymentStatus: 'unpaid' };
+  assert.equal(isOnlineOrderPayable(order, 'ZALOPAY'), true);
   for (const orderStatus of ['cancelled', 'confirmed', 'shipping', 'completed'])
-    assert.equal(isVnpayOrderPayable({ ...order, orderStatus }), false);
+    assert.equal(isOnlineOrderPayable({ ...order, orderStatus }, 'ZALOPAY'), false);
   for (const paymentStatus of ['paid', 'failed', 'refunded', 'pending_verification'])
-    assert.equal(isVnpayOrderPayable({ ...order, paymentStatus }), false);
-  assert.equal(isVnpayOrderPayable({ ...order, paymentMethod: 'COD' }), false);
-  assert.equal(publicOrderResult({ ...order, _id: id }, { vnp_ResponseCode: '00' }).result, 'pending');
-  assert.equal(publicOrderResult({ ...order, _id: id, orderStatus: 'cancelled' }, { vnp_ResponseCode: '00' }).result, 'failed');
-  console.log('Checkout/variant/VNPay guards offline PASS');
+    assert.equal(isOnlineOrderPayable({ ...order, paymentStatus }, 'ZALOPAY'), false);
+  assert.equal(isOnlineOrderPayable({ ...order, paymentMethod: 'COD' }, 'ZALOPAY'), false);
+  console.log('Checkout/variant/online payment guards offline PASS');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

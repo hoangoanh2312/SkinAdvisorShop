@@ -14,6 +14,12 @@ const runAcneDetector = async (buffer) => {
   }
 };
 
+// LUỒNG PHÂN TÍCH DA (POST /api/ai/skin-analysis):
+// 1. YOLO (mô hình tự huấn luyện, chạy ONNX trên server) đếm và khoanh từng nốt mụn.
+// 2. Gemini Vision nhận ảnh + gợi ý số nốt từ YOLO, chấm các chỉ số da khác (lỗ chân lông, thâm, đỏ, dầu...).
+// 3. acneFusion hợp nhất: chỉ số mụn lấy theo YOLO, còn lại theo Gemini; normalizer đưa về định dạng chuẩn.
+// 4. Gợi ý hoạt chất nên dùng / nên tránh, rồi chấm điểm sản phẩm đang bán để đề xuất và lập chu trình sáng/tối.
+// Ảnh chỉ xử lý trong bộ nhớ, không lưu lâu dài. Kết quả chỉ để tham khảo, không phải chẩn đoán y khoa.
 const analyzeSkin = async (image) => {
   const detection = await runAcneDetector(image.buffer);
   const request = { ...image, detectorHint: buildGeminiHint(detection) };

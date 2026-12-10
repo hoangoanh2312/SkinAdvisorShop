@@ -1,3 +1,5 @@
+// Chu trình chăm da theo bước (làm sạch, cân bằng, đặc trị, dưỡng ẩm, chống nắng) từ kết quả phân tích.
+// pickVariant: chỉ chọn dung tích còn bán, có giá và còn hàng để nút thêm giỏ luôn dùng được.
 import { Check, ShoppingBag } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";

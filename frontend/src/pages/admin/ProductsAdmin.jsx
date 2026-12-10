@@ -1,3 +1,4 @@
+// Danh sách sản phẩm quản trị: tìm, lọc theo trạng thái kinh doanh, ẩn/hiện trên cửa hàng, mở trang sửa.
 import { Edit3, Eye, EyeOff, ExternalLink, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";

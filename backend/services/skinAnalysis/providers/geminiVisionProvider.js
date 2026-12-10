@@ -1,6 +1,14 @@
 class SkinAnalysisProviderError extends Error {
-  constructor(code) { super(code); this.code = code; }
+  constructor(code, detail = "") { super(code); this.code = code; this.detail = detail; }
 }
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const RETRYABLE_STATUS = new Set([500, 502, 503, 504]);
+// Đổi mã HTTP của Gemini thành mã lỗi riêng để báo đúng nguyên nhân cho người dùng và quản trị viên
+const codeForStatus = (status) => status === 429 ? "SKIN_ANALYSIS_RATE_LIMITED"
+  : status === 404 ? "SKIN_ANALYSIS_MODEL_NOT_FOUND"
+  : status === 400 || status === 401 || status === 403 ? "SKIN_ANALYSIS_BAD_KEY_OR_REQUEST"
+  : "SKIN_ANALYSIS_PROVIDER_UNAVAILABLE";
 
 const analyzeWithGeminiVision = async (image) => {
   if (!process.env.GEMINI_API_KEY?.trim() || !process.env.GEMINI_MODEL?.trim()) {
@@ -9,9 +17,9 @@ const analyzeWithGeminiVision = async (image) => {
   const controller = new AbortController();
   const timeoutMs = Math.min(Math.max(Number(process.env.GEMINI_TIMEOUT_MS) || 60000, 10000), 120000);
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const model = process.env.GEMINI_MODEL.trim().replace(/^models\//, "");
-  try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+  const primaryModel = process.env.GEMINI_MODEL.trim().replace(/^models\//, "");
+  const fallbackModel = process.env.GEMINI_FALLBACK_MODEL?.trim().replace(/^models\//, "") || "";
+  const request = (model) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
       signal: controller.signal,
@@ -24,7 +32,7 @@ const analyzeWithGeminiVision = async (image) => {
             "Đừng bỏ qua mụn chỉ vì da có thể khô, dầu hay hỗn hợp; nhận diện loại da và các nốt trên bề mặt là hai việc riêng. Tránh trả danh sách concerns rỗng khi ảnh có dấu hiệu quan sát được rõ ràng, nhưng tuyệt đối không suy đoán để lấp chỗ trống.",
             "Đối với mụn: kiểm tra RIÊNG vùng trán, má trái, má phải, cằm; nếu thấy nốt có thể là mụn, mô tả VỊ TRÍ và hình dạng nhìn thấy trong evidence. Nếu dấu hiệu yếu, vẫn trả acne với confidence thấp và evidence trung thực thay vì xóa khỏi kết quả; hệ thống sẽ hiển thị là chưa chắc chắn, không dùng đề xuất sản phẩm. Nếu không có dấu hiệu đủ nhận biết, không được tự dựng nốt mụn. Không nhận diện danh tính, độ tuổi, không suy đoán bệnh lý.",
             "Chỉ sử dụng các key concern: acne|pigmentation|redness|large_pores|dullness|dehydration.",
-            "NGOÀI RA, chấm điểm từng chỉ số theo thang 1–10, trong đó 10 = gần như không thấy dấu hiệu (tình trạng tốt), 1 = dấu hiệu rất rõ và lan rộng. Các chỉ số: texture (độ căng mịn, bề mặt sần/không đều), acne (mụn: nốt viêm, đầu trắng/đen), pores (lỗ chân lông to/rõ), pigmentation (thâm, nám, đốm nâu, không đều màu), redness (vùng đỏ), oiliness (độ bóng dầu nhìn thấy). Với mỗi chỉ số: score, confidence 0..1 (thấp nếu ảnh mờ/tối/bị che hoặc không phân biệt được), regions (chọn trong: forehead|nose|cheek_image_left|cheek_image_right|chin|under_eyes — trái/phải theo GÓC NHÌN CỦA ẢNH), points: tối đa 3 điểm [y, x] trên thang 0–1000 của ảnh, đặt đúng vị trí dấu hiệu rõ nhất trên da (không đặt ngoài khuôn mặt), evidence: 1 câu tiếng Việt mô tả cụ thể điều thấy được. Chấm điểm phải dựa trên điều nhìn thấy, không cho tất cả cùng một điểm; nếu một chỉ số không thể đánh giá, để score=null và confidence<0.35.",
+            "NGOÀI RA, chấm điểm từng chỉ số theo thang 1–10, trong đó 10 = gần như không thấy dấu hiệu (tình trạng tốt), 1 = dấu hiệu rất rõ và lan rộng. Các chỉ số: texture (độ căng mịn, bề mặt sần/không đều), acne (mụn: nốt viêm, đầu trắng/đen), pores (lỗ chân lông to/rõ), pigmentation (thâm, nám, đốm nâu, không đều màu), redness (vùng đỏ), oiliness (độ bóng dầu nhìn thấy). Với mỗi chỉ số: score, confidence 0..1 (thấp nếu ảnh mờ/tối/bị che hoặc không phân biệt được), regions (chọn trong: forehead|nose|cheek_image_left|cheek_image_right|chin|under_eyes — trái/phải theo GÓC NHÌN CỦA ẢNH), points: tối đa 3 điểm [y, x] trên thang 0–1000 của ảnh, đặt đúng vị trí dấu hiệu rõ nhất trên DA (không đặt ngoài khuôn mặt; KHÔNG đặt lên môi, mắt, lông mày, lỗ mũi, tóc; màu đỏ tự nhiên của môi không phải đỏ da), evidence: 1 câu tiếng Việt mô tả cụ thể điều thấy được. Chấm điểm phải dựa trên điều nhìn thấy, không cho tất cả cùng một điểm; nếu một chỉ số không thể đánh giá, để score=null và confidence<0.35.",
             "Trả faceBox [ymin, xmin, ymax, xmax] thang 0–1000 bao khuôn mặt, và imageQuality {faceDetected: boolean, lighting: good|low|harsh|uneven, sharpness: good|blurry, frontal: boolean, filterSuspected: boolean, makeupSuspected: boolean}.",
             "JSON duy nhất: {skinType: oily|dry|normal|combination|unknown, confidence: 0..1, summary: '1–2 câu tiếng Việt tóm tắt bề mặt da quan sát được', faceBox: [..], imageQuality: {..}, metrics: {texture:{score,confidence,regions,points,evidence}, acne:{..}, pores:{..}, pigmentation:{..}, redness:{..}, oiliness:{..}}, concerns: [{key,confidence:0..1,evidence:'mô tả ngắn dấu hiệu thấy được'}], recommendedIngredients: ['tên thành phần chăm sóc dịu nhẹ'] hoặc [], warnings: ['hạn chế ảnh'] hoặc [], analysisSource:'gemini_vision'}.",
             "Nếu không có mặt rõ ràng hoặc không đủ ánh sáng, dùng skinType=unknown, confidence thấp, imageQuality.faceDetected=false nếu không thấy mặt, concerns=[] và cảnh báo. Không chẩn đoán bệnh, không đoán danh tính/tuổi/chủng tộc hoặc tình trạng sức khỏe. Chỉ gợi ý chăm sóc mỹ phẩm, không kê đơn/điều trị bệnh. Các confidence chỉ là đánh giá không được hiệu chuẩn của mô hình.",
@@ -37,7 +45,31 @@ const analyzeWithGeminiVision = async (image) => {
         generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
       }),
     });
-    if (!response.ok) throw new SkinAnalysisProviderError(response.status === 429 ? "SKIN_ANALYSIS_RATE_LIMITED" : "SKIN_ANALYSIS_PROVIDER_UNAVAILABLE");
+  try {
+    // Thử lại khi Gemini quá tải tạm thời (5xx), lỗi mạng hoặc vượt giới hạn mỗi phút (429);
+    // nếu vẫn lỗi và có GEMINI_FALLBACK_MODEL thì thử mô hình dự phòng
+    const models = fallbackModel && fallbackModel !== primaryModel ? [primaryModel, fallbackModel] : [primaryModel];
+    let response = null; let lastError = null;
+    for (const model of models) {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (attempt) await sleep(attempt * 1500);
+        try {
+          response = await request(model);
+        } catch (networkError) {
+          if (networkError.name === "AbortError") throw networkError;
+          lastError = new SkinAnalysisProviderError("SKIN_ANALYSIS_NETWORK", networkError.cause?.code || networkError.message);
+          console.warn(`[Gemini] lỗi mạng khi gọi ${model} (lần ${attempt + 1}): ${lastError.detail}`);
+          response = null; continue;
+        }
+        if (response.ok) break;
+        const detail = await response.text().then((t) => { try { return JSON.parse(t)?.error?.message || t; } catch { return t; } }).catch(() => "");
+        lastError = new SkinAnalysisProviderError(codeForStatus(response.status), `HTTP ${response.status}: ${String(detail).slice(0, 300)}`);
+        console.warn(`[Gemini] ${model} trả lỗi (lần ${attempt + 1}): ${lastError.detail}`);
+        if (!RETRYABLE_STATUS.has(response.status) && !(response.status === 429 && attempt === 0)) break;
+      }
+      if (response?.ok) break;
+    }
+    if (!response?.ok) throw lastError || new SkinAnalysisProviderError("SKIN_ANALYSIS_PROVIDER_UNAVAILABLE");
     const body = await response.json();
     const text = body?.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
     if (!text) throw new SkinAnalysisProviderError("SKIN_ANALYSIS_INVALID_RESPONSE");
@@ -45,7 +77,7 @@ const analyzeWithGeminiVision = async (image) => {
   } catch (error) {
     if (error.name === "AbortError") throw new SkinAnalysisProviderError("SKIN_ANALYSIS_TIMEOUT");
     if (error instanceof SkinAnalysisProviderError) throw error;
-    throw new SkinAnalysisProviderError("SKIN_ANALYSIS_PROVIDER_UNAVAILABLE");
+    throw new SkinAnalysisProviderError("SKIN_ANALYSIS_PROVIDER_UNAVAILABLE", error.message);
   } finally { clearTimeout(timer); }
 };
 

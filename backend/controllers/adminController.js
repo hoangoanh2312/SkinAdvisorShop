@@ -5,13 +5,8 @@ const Brand = require("../models/Brand");
 const Variant = require("../models/Variant");
 const Order = require("../models/Order");
 const { escapeRegex, isValidObjectId, sendControllerError } = require("../utils/controllerHelpers");
+const { VN_TZ, earnedMatch, recognizedAtExpr, vnDayRange, vnToday } = require("../services/revenueRules");
 
-// COD is collected when the order is completed. Refunded and failed payments are excluded.
-const revenueMatch = {
-  orderStatus: "completed",
-  paymentStatus: { $nin: ["refunded", "failed"] },
-  $or: [{ paymentStatus: "paid" }, { paymentMethod: "COD" }],
-};
 const earnedExpression = {
   $and: [
     { $eq: ["$orderStatus", "completed"] },
@@ -80,20 +75,63 @@ const adminProductDetail = async (req, res) => {
   } catch (error) { return sendControllerError(res, error, "Không thể tải sản phẩm"); }
 };
 
+// Số liệu cho biểu đồ Tổng quan: doanh thu 14 ngày gần nhất, đơn theo trạng thái, phương thức thanh toán, sản phẩm bán chạy
+const CHART_DAYS = 14;
+const dashboardCharts = async (now = new Date()) => {
+  const to = vnToday(now);
+  const fromDate = new Date(`${to}T00:00:00.000${VN_TZ}`); fromDate.setUTCDate(fromDate.getUTCDate() - (CHART_DAYS - 1));
+  const from = vnToday(fromDate);
+  const { start, end } = vnDayRange(from, to);
+  const dayKey = (expr) => ({ $dateToString: { format: "%Y-%m-%d", date: expr, timezone: VN_TZ } });
+  const [revenueByDay, ordersByDay, byStatus, byPayment, topProducts] = await Promise.all([
+    Order.aggregate([
+      { $match: earnedMatch }, { $addFields: { recognizedAt: recognizedAtExpr } },
+      { $match: { recognizedAt: { $gte: start, $lt: end } } },
+      { $group: { _id: dayKey("$recognizedAt"), revenue: { $sum: "$total" } } },
+    ]),
+    Order.aggregate([{ $match: { createdAt: { $gte: start, $lt: end } } }, { $group: { _id: dayKey("$createdAt"), orders: { $sum: 1 } } }]),
+    Order.aggregate([{ $group: { _id: "$orderStatus", count: { $sum: 1 } } }]),
+    Order.aggregate([{ $match: { orderStatus: { $ne: "cancelled" } } }, { $group: { _id: "$paymentMethod", count: { $sum: 1 } } }]),
+    Order.aggregate([
+      { $match: { orderStatus: { $ne: "cancelled" } } }, { $unwind: "$items" },
+      { $group: { _id: "$items.productName", quantity: { $sum: "$items.quantity" }, amount: { $sum: "$items.subtotal" } } },
+      { $sort: { quantity: -1, amount: -1 } }, { $limit: 5 },
+    ]),
+  ]);
+  const rev = new Map(revenueByDay.map(row => [row._id, row.revenue]));
+  const cnt = new Map(ordersByDay.map(row => [row._id, row.orders]));
+  const days = [];
+  for (let i = 0; i < CHART_DAYS; i += 1) {
+    const d = new Date(`${from}T00:00:00.000${VN_TZ}`); d.setUTCDate(d.getUTCDate() + i);
+    const key = vnToday(d);
+    days.push({ date: key, revenue: rev.get(key) || 0, orders: cnt.get(key) || 0 });
+  }
+  return {
+    days,
+    byStatus: byStatus.map(row => ({ status: row._id, count: row.count })),
+    byPayment: byPayment.map(row => ({ method: row._id, count: row.count })),
+    topProducts: topProducts.map(row => ({ name: row._id, quantity: row.quantity, amount: row.amount })),
+  };
+};
+
 const dashboardSummary = async (_req, res) => {
   try {
     const [activeProducts, activeCategories, activeBrands, activeCustomers, totalOrders, pendingOrders, revenueRows, stockCandidates, recentOrders] = await Promise.all([
       Product.countDocuments({ isActive: true }), Category.countDocuments({ isActive: true }),
       Brand.countDocuments({ isActive: true }), User.countDocuments({ role: "customer", isActive: true }),
       Order.countDocuments(), Order.countDocuments({ orderStatus: "pending" }),
-      Order.aggregate([{ $match: revenueMatch }, { $group: { _id: null, total: { $sum: "$total" } } }]),
+      Order.aggregate([{ $match: { orderStatus: "completed" } }, { $group: { _id: null, completedOrders: { $sum: 1 }, completedTotal: { $sum: "$total" }, total: { $sum: { $cond: [earnedExpression, "$total", 0] } }, earnedOrders: { $sum: { $cond: [earnedExpression, 1, 0] } } } }]),
       Variant.find({ isActive: true, stock: { $lte: 5 } }).populate("product", "name brand images isActive").sort({ stock: 1 }).limit(50),
       Order.find().populate("user", "fullName email").sort({ createdAt: -1 }).limit(5),
     ]);
     return res.json({ success: true, data: {
       activeProducts, activeCategories, activeBrands, activeCustomers, totalOrders, pendingOrders,
       revenue: revenueRows[0]?.total || 0,
+      completedOrders: revenueRows[0]?.completedOrders || 0,
+      completedTotal: revenueRows[0]?.completedTotal || 0,
+      earnedOrders: revenueRows[0]?.earnedOrders || 0,
       lowStock: stockCandidates.filter(item => item.product?.isActive).slice(0, 10), recentOrders,
+      charts: await dashboardCharts(),
     } });
   } catch (error) { return sendControllerError(res, error, "Không thể tải tổng quan"); }
 };

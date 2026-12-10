@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 
+// Variant (SKU) = một dung tích cụ thể của sản phẩm, ví dụ 30ml / 50ml: có mã SKU duy nhất, giá, giá khuyến mãi, tồn kho.
+// Đặt hàng, trừ kho, hoàn kho đều làm trên Variant. Quan hệ: Product 1 - n Variant (trường product có index).
 const variantSchema = new mongoose.Schema(
   {
     product: {

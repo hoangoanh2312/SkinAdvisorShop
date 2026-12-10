@@ -19,6 +19,9 @@ const concernMap = { acne: "acne", pigmentation: "pigmentation", redness: "sensi
 const normalize = (value = "") => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 
 // Mọi sản phẩm ĐANG BÁN (active, còn hàng, giá > 0) kèm điểm phù hợp; dùng cho cả gợi ý và chu trình 4 bước.
+// Cách chấm điểm (luật cố định, giải thích được, không phải AI tự chọn):
+//   +40 hợp loại da | +15 mỗi vấn đề da trùng (tối đa +30) | +20 có hoạt chất nên dùng | +0..10 theo điểm đánh giá.
+// Chỉ gợi ý sản phẩm có thật trong kho; không có sản phẩm phù hợp thì trả danh sách rỗng.
 const scoreSellableProducts = async (analysis) => {
   const variants = await Variant.find({ isActive: true, stock: { $gt: 0 }, price: { $gt: 0 } }).sort({ salePrice: 1, price: 1 }).lean();
   const productIds = [...new Set(variants.map((variant) => String(variant.product)))];
@@ -27,6 +30,14 @@ const scoreSellableProducts = async (analysis) => {
   const categorySlugs = await loadCategorySlugs(products);
   const desiredConcerns = analysis.concerns.map((item) => concernMap[item.key]).filter(Boolean);
   const desiredIngredients = new Set(analysis.recommendedIngredients.map(normalize));
+  // Gom SKU một lần theo Product ID: giữ nguyên thứ tự từ truy vấn Variant đã sort,
+  // nhưng tránh quét lại toàn bộ SKU cho từng sản phẩm (O(P+V) thay vì O(P×V)).
+  const variantsByProduct = new Map();
+  for (const variant of variants) {
+    const id = String(variant.product);
+    if (!variantsByProduct.has(id)) variantsByProduct.set(id, []);
+    variantsByProduct.get(id).push(variant);
+  }
   return products.map((product) => {
     const reasons = []; let score = 0;
     if (analysis.skinType !== "unknown" && product.skinTypes?.includes(analysis.skinType)) { score += 40; reasons.push(`Phù hợp với ${analysis.skinTypeLabel.toLowerCase()}`); }
@@ -36,7 +47,7 @@ const scoreSellableProducts = async (analysis) => {
     const ingredientMatches = productIngredients.filter((item) => desiredIngredients.has(normalize(item)));
     if (ingredientMatches.length) { score += 20; reasons.push(`Có ${ingredientMatches[0]}`); }
     score += Math.round(((product.averageRating || 0) / 5) * 10);
-    const available = variants.filter((variant) => String(variant.product) === String(product._id));
+    const available = variantsByProduct.get(String(product._id)) || [];
     const selected = available[0];
     return { product: { id: String(product._id), slug: product.slug, name: product.name, brand: product.brand, image: selected?.image || product.images?.[0] || "", images: product.images || [], isActive: product.isActive === true, rating: product.averageRating, reviewCount: product.reviewCount, price: selected?.price ?? product.basePrice, salePrice: selected?.salePrice ?? product.salePrice ?? selected?.price ?? product.basePrice, variants: available }, score, reasons,
       categorySlug: categorySlugs.get(String(product.category)) || "", skinConcerns: product.skinConcerns || [], skinTypes: product.skinTypes || [], ingredientNames: productIngredients.map(normalize) };

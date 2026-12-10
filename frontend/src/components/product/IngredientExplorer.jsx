@@ -1,3 +1,4 @@
+// Khám phá thành phần ở trang chủ: gom thành phần từ sản phẩm đang có, bấm vào để xem công dụng và nguồn tham khảo.
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import axiosClient from "../../api/axiosClient";

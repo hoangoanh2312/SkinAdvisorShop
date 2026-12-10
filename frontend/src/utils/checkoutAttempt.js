@@ -1,3 +1,6 @@
+// Chống đặt hàng 2 lần (idempotency): mỗi lần đặt có một mã ngẫu nhiên gửi trong header "Idempotency-Key".
+// Mạng chậm, khách bấm lại với CÙNG giỏ hàng -> dùng lại mã cũ -> backend trả lại đơn đã tạo, không tạo đơn mới.
+// Giỏ hàng thay đổi -> mã mới. Đặt xong / đăng xuất -> xóa mã.
 const STORAGE_KEY = "skinora_checkout_attempt_v1";
 let fallbackAttempt = null;
 

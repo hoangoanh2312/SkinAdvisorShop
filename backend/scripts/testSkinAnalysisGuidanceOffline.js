@@ -64,11 +64,15 @@ const run = async () => {
     skinTypes: ['combination'], skinConcerns: ['pores', 'sensitivity'],
     keyIngredients: ['Niacinamide'], images: ['image.jpg'], basePrice: 200000, averageRating: 0, reviewCount: 0 };
   Product.find = () => ({ lean: async () => [original] });
-  Variant.find = () => ({ sort: () => ({ lean: async () => [{ product: 'prod-1', name: '30 ml', price: 200000, stock: 3, isActive: true }] }) });
+  Variant.find = () => ({ sort: () => ({ lean: async () => [
+    { product: 'prod-1', name: '30 ml', price: 200000, stock: 3, isActive: true },
+    { product: 'prod-1', name: '50 ml', price: 250000, stock: 2, isActive: true },
+  ] }) });
   let found = await recommendProducts({ ...empty, ...guide });
   assert.equal(found.length, 1);
   assert.equal(found[0].product.slug, 'example');
   assert.equal(found[0].product.price, 200000);
+  assert.deepEqual(found[0].product.variants.map((variant) => variant.name), ['30 ml', '50 ml'], 'Grouping must keep the SKU query order');
   Variant.find = () => ({ sort: () => ({ lean: async () => [] }) });
   found = await recommendProducts({ ...empty, ...guide });
   assert.equal(found.length, 0, 'No in-stock variant means no recommendation');

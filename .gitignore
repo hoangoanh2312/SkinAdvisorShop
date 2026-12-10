@@ -1,18 +1,18 @@
 # Dependencies
 node_modules/
-backend/node_modules/
-frontend/node_modules/
+src/backend/node_modules/
+src/frontend/node_modules/
 
 # Environment variables
 .env
-backend/.env
-frontend/.env
+src/backend/.env
+src/frontend/.env
 .env.local
 .env.production
 
 # Build
 dist/
-frontend/dist/
+src/frontend/dist/
 build/
 
 # Logs
@@ -34,3 +34,7 @@ NHAP_TON_KHO_MO_BAN_SKINORA.csv
 SAO_LUU_*
 release/
 *.zip
+
+# Bao cao do an va ghi chu chuan bi bao ve: giu o may, khong dua len repo cong khai
+*.docx
+GIAI_THICH_MA_NGUON_CHO_BAO_CAO.md

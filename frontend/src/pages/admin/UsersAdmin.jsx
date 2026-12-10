@@ -1,3 +1,4 @@
+// Quản lý khách hàng: xem danh sách, chi tiết đơn đã mua, khóa/mở khóa tài khoản.
 import { useCallback, useEffect, useState } from "react";
 import axiosClient from "../../api/axiosClient";
 import AdminPager from "../../components/admin/AdminPager";

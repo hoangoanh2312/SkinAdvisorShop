@@ -1,3 +1,4 @@
+// Xác minh email từ liên kết gửi về hộp thư sau khi đăng ký.
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import axiosClient, { apiErrorMessage } from "../api/axiosClient";
@@ -18,6 +19,6 @@ export default function VerifyEmail() {
   const title = state.status === "loading" ? "Đang xác minh email..." : state.status === "ok" ? "Email đã được xác minh" : "Chưa xác minh được email";
   return <AuthShell title={title} text={state.message || "Vui lòng chờ trong giây lát"}>
     {state.status !== "loading" && <Link className="btn btn-dark full" to={user ? "/profile" : "/login"}>{user ? "Về trang hồ sơ" : "Đăng nhập"}</Link>}
-    {state.status === "error" && <p className="auth-switch">Bạn có thể gửi lại email xác minh trong trang Hồ sơ</p>}
+    {state.status === "error" && <p className="auth-switch">Bạn có thể gửi lại email xác minh trong trang Hồ sơ cá nhân</p>}
   </AuthShell>;
 }

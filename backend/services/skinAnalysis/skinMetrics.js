@@ -18,7 +18,7 @@ const REGIONS = {
   cheek_image_left: { label: "Má (bên trái ảnh)", x: 0.27, y: 0.62 },
   cheek_image_right: { label: "Má (bên phải ảnh)", x: 0.73, y: 0.62 },
   chin: { label: "Cằm", x: 0.5, y: 0.88 },
-  under_eyes: { label: "Vùng dưới mắt", x: 0.35, y: 0.45 },
+  under_eyes: { label: "Vùng dưới mắt", x: 0.33, y: 0.5 },
 };
 const REGION_ALIASES = {
   left_cheek: "cheek_image_left", right_cheek: "cheek_image_right", cheeks: "cheek_image_left", cheek: "cheek_image_left",
@@ -56,6 +56,18 @@ const toBox = (value) => {
   if (xmax - xmin < 80 || ymax - ymin < 80) return null; // mặt quá nhỏ trong ảnh
   return { x: xmin / 1000, y: ymin / 1000, width: (xmax - xmin) / 1000, height: (ymax - ymin) / 1000 };
 };
+// Vùng không phải da trong khung mặt (tỉ lệ theo khung): môi, hai mắt. Điểm rơi vào đây bị bỏ, vì
+// màu đỏ của môi hay tròng mắt không phản ánh tình trạng da
+const NON_SKIN_ZONES = [
+  { x1: 0.33, x2: 0.67, y1: 0.7, y2: 0.83 }, // môi
+  { x1: 0.17, x2: 0.43, y1: 0.36, y2: 0.47 }, // mắt bên trái ảnh
+  { x1: 0.57, x2: 0.83, y1: 0.36, y2: 0.47 }, // mắt bên phải ảnh
+];
+const onNonSkin = (point, box) => {
+  if (!box || !box.width || !box.height) return false;
+  const rx = (point.x - box.x) / box.width; const ry = (point.y - box.y) / box.height;
+  return NON_SKIN_ZONES.some((z) => rx >= z.x1 && rx <= z.x2 && ry >= z.y1 && ry <= z.y2);
+};
 const insideBox = (point, box) => box && point.x >= box.x - 0.03 && point.x <= box.x + box.width + 0.03 && point.y >= box.y - 0.05 && point.y <= box.y + box.height + 0.05;
 const regionKey = (value) => {
   if (typeof value !== "string") return null;
@@ -90,7 +102,7 @@ const normalizeMetrics = (rawMetrics, faceBox) => {
     const regions = [...new Set((Array.isArray(item.regions) ? item.regions : []).map(regionKey).filter(Boolean))].slice(0, 4);
     // Ưu tiên điểm Gemini chỉ ra; nếu không có/ra ngoài khuôn mặt thì đặt theo vùng trong khung mặt.
     const points = (Array.isArray(item.points) ? item.points : item.point ? [item.point] : []).map(toPoint).filter(Boolean)
-      .filter((point) => !faceBox || insideBox(point, faceBox));
+      .filter((point) => !faceBox || (insideBox(point, faceBox) && !onNonSkin(point, faceBox)));
     let markers = points.slice(0, 3).map((point, index) => ({ ...point, region: regions[index] || null }));
     if (!markers.length && faceBox) {
       markers = regions.slice(0, 3).map((region) => ({ x: faceBox.x + REGIONS[region].x * faceBox.width, y: faceBox.y + REGIONS[region].y * faceBox.height, region }));
@@ -124,4 +136,5 @@ const focusOptions = (metrics) => metrics
   .sort((a, b) => a.score - b.score || b.confidence - a.confidence)
   .map(({ key, label, score }) => ({ key, label, score }));
 
-module.exports = { METRICS, METRIC_KEYS, REGIONS, normalizeMetrics, normalizeImageQuality, toBox, overallScore, concernsFromMetrics, focusOptions, MIN_CONFIDENCE_RELIABLE };
+module.exports = {
+  onNonSkin, METRICS, METRIC_KEYS, REGIONS, normalizeMetrics, normalizeImageQuality, toBox, overallScore, concernsFromMetrics, focusOptions, MIN_CONFIDENCE_RELIABLE };

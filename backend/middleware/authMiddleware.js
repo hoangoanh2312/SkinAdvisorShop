@@ -1,6 +1,12 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
+// Middleware xác thực (gắn trước các API cần đăng nhập).
+// Frontend gửi header "Authorization: Bearer <token>"; token là JWT do backend ký khi đăng nhập
+// (utils/generateToken.js), bên trong chứa id người dùng.
+// Các bước: có token? -> kiểm chữ ký + hạn bằng JWT_SECRET -> tài khoản còn tồn tại và đang hoạt động?
+// -> token có được cấp trước lần đổi mật khẩu gần nhất không? -> gắn req.user cho controller dùng.
+// Vì đọc lại User từ DB mỗi request nên khóa tài khoản / đổi mật khẩu có hiệu lực ngay, không đợi token hết hạn.
 const protect = async (req, res, next) => {
   const authorization = req.headers.authorization;
 
@@ -59,6 +65,8 @@ const protect = async (req, res, next) => {
   }
 };
 
+// Phân quyền theo vai trò, dùng sau protect. Ví dụ: router.use(protect, authorize("admin")).
+// Đây là lớp kiểm tra thật: ẩn menu admin trên frontend chỉ là giao diện.
 const authorize = (...roles) => (req, res, next) => {
   if (!req.user || !roles.includes(req.user.role)) {
     return res.status(403).json({

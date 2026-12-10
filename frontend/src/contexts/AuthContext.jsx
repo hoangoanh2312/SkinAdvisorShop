@@ -3,6 +3,9 @@ import axiosClient from "../api/axiosClient";
 import { clearCheckoutAttempt } from "../utils/checkoutAttempt";
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
+// Quản lý phiên đăng nhập cho toàn bộ web (React Context): user, token, login, register, logout...
+// Mở lại trang: có token trong localStorage thì gọi /auth/me để lấy lại user; token hỏng/hết hạn -> logout.
+// Bọc ngoài cùng (main.jsx) để CartContext và WishlistContext biết đang là tài khoản nào.
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem("skinora_token"));

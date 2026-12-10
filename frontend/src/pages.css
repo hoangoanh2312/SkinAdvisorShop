@@ -99,3 +99,36 @@ input[aria-invalid="true"] { border-color: #b8433b !important; }
 #root .footer-contact p{font-size:13px;align-items:flex-start;margin:10px 0;line-height:1.55}
 #root .footer-contact p svg{flex:none;width:15px;height:15px;margin-top:2px}
 #root .footer-contact{min-width:0}
+
+/* ---- Trang "Câu chuyện": cụm ảnh sản phẩm dạng vòm + thẻ các bước ---- */
+.story-gallery { position: relative; height: 300px; margin: -6px 0 6px; }
+.story-arch { position: absolute; overflow: hidden; display: grid; place-items: center; box-shadow: 0 18px 40px rgba(75, 18, 41, .10); animation: story-float 7s ease-in-out infinite; }
+.story-arch img { width: 82%; height: 82%; object-fit: contain; mix-blend-mode: multiply; transition: transform .8s ease; }
+.story-arch:hover img { transform: scale(1.06) rotate(-2deg); }
+.story-arch-1 { left: 0; top: 40px; width: 30%; height: 240px; border-radius: 200px 200px 26px 26px; background: var(--h-plum-soft, #f3e3e8); }
+.story-arch-2 { left: 35%; top: 0; width: 30%; height: 290px; border-radius: 26px 26px 200px 200px; background: var(--h-butter, #f9e7ad); animation-delay: -2.3s; }
+.story-arch-3 { right: 0; top: 56px; width: 30%; height: 220px; border-radius: 200px 200px 26px 26px; background: var(--h-sage-soft, #e6f0eb); animation-delay: -4.6s; }
+.story-sparkle { position: absolute; width: 14px; height: 14px; background: var(--h-rose, #b44f72); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: story-twinkle 3.2s ease-in-out infinite; }
+.story-sparkle-1 { left: 31%; top: 12px; }
+.story-sparkle-2 { right: 31%; bottom: 18px; width: 10px; height: 10px; animation-delay: -1.1s; background: var(--h-plum, #6b2240); }
+.story-sparkle-3 { right: 3%; top: 10px; width: 18px; height: 18px; animation-delay: -2.1s; background: #e2a93b; }
+.info-body .story-steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.info-body .story-step { display: grid; gap: 6px; padding: 20px 20px 22px; border-radius: 22px; line-height: 1.55; animation: story-rise .6s ease both; transition: transform .25s ease, box-shadow .25s ease; }
+.story-step:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(75, 18, 41, .10); }
+.story-step strong { font-size: 17px; color: var(--h-ink, #2b1a22); }
+.story-step > span:last-child { font-size: 15px; color: var(--h-muted, #6e5862); }
+.story-step-icon { width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; background: #fff; margin-bottom: 6px; }
+.story-tone-rose { background: var(--h-plum-soft, #f3e3e8); } .story-tone-rose .story-step-icon { color: var(--h-plum, #6b2240); }
+.story-tone-butter { background: #fdf3d3; } .story-tone-butter .story-step-icon { color: #a5701a; }
+.story-tone-sage { background: var(--h-sage-soft, #e6f0eb); } .story-tone-sage .story-step-icon { color: var(--h-sage, #2f5d50); }
+.story-tone-peach { background: #fde5da; } .story-tone-peach .story-step-icon { color: #b0532f; }
+.story-project { padding: 24px 26px; border-radius: 22px; border-left: 4px solid var(--h-plum, #6b2240); background: linear-gradient(120deg, var(--h-plum-soft, #f3e3e8), #fff 75%); }
+@keyframes story-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes story-twinkle { 0%, 100% { opacity: .25; transform: scale(.7) rotate(0); } 50% { opacity: 1; transform: scale(1.1) rotate(45deg); } }
+@keyframes story-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (max-width: 640px) {
+  .story-gallery { height: 200px; }
+  .story-arch-1 { height: 160px; } .story-arch-2 { height: 195px; } .story-arch-3 { height: 150px; top: 40px; }
+  .info-body .story-steps { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .story-arch, .story-sparkle, .story-step { animation: none; } }

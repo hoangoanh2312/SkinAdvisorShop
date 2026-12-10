@@ -6,6 +6,10 @@ const DEFAULT_TIMEOUT_MS = 20000;
 const SLOW_TIMEOUT_MS = 120000; // AI, skin analysis and image uploads legitimately take longer.
 const SLOW_PATH = /\/(ai|skin-analysis)(\/|$)|\/images(\/|$)/;
 
+// Một axios dùng chung cho cả web: mọi lời gọi API đều đi qua đây.
+// - Tự gắn "Authorization: Bearer <JWT>" lấy từ localStorage nên các trang không phải tự xử lý token.
+// - Đặt thời gian chờ (20 giây, riêng AI / tải ảnh 120 giây) để không treo "Đang tải..." mãi.
+// - Gặp 401 ở API cần đăng nhập -> phát sự kiện "skinora:session-expired", AuthContext nghe được sẽ đăng xuất.
 const axiosClient = axios.create({ baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api" });
 axiosClient.interceptors.request.use((config) => {
   const token = localStorage.getItem("skinora_token");

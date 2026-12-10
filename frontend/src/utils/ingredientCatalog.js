@@ -1,3 +1,4 @@
+// Gom danh sách thành phần từ các sản phẩm (bỏ trùng theo tên chuẩn hóa), chỉ giữ mô tả khi có nguồn https.
 export function catalogIngredients(products) {
   const byName = new Map();
   for (const product of products) for (const item of product.ingredients || []) {

@@ -1,7 +1,9 @@
-import { Banknote, CreditCard, Landmark, LockKeyhole, MapPin, Plus, Wallet } from "lucide-react";
+import VoucherTicket from "../components/voucher/VoucherTicket";
+import { previewDiscount, useVoucherWallet } from "../components/voucher/voucherUtils";
+import { Banknote, Landmark, LockKeyhole, MapPin, Plus, Wallet } from "lucide-react";
 
 // Online gateways: the order is created first, then the browser is sent to the gateway page.
-const ONLINE_METHODS = { VNPAY: "vnpay", ZALOPAY: "zalopay" };
+const ONLINE_METHODS = { ZALOPAY: "zalopay" };
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axiosClient from "../api/axiosClient";
@@ -14,6 +16,22 @@ import { getCheckoutAttemptKey, clearCheckoutAttempt } from "../utils/checkoutAt
 const SHIPPING_FIELDS = ["fullName", "phone", "province", "ward", "address"];
 const EMPTY_ADDRESS = { fullName: "", phone: "", province: "", ward: "", address: "", label: "Nhà", isDefault: false };
 const addressLine = (value) => [value.address || value.addressLine, value.ward, value.district, value.province].filter(Boolean).join(", ");
+
+function CheckoutVoucherPicker({ orderValue, appliedCode, onUse }) {
+  const { publicList, saved, savedIds, toggleSave, loading } = useVoucherWallet();
+  const [open, setOpen] = useState(false);
+  const merged = [...saved.filter((item) => !item.status || item.status === "available"), ...publicList.filter((item) => !savedIds.has(String(item._id)))];
+  if (loading || !merged.length) return null;
+  const ranked = merged.map((item) => ({ item, discount: previewDiscount(item, orderValue) })).sort((a, b) => (b.discount ?? -1) - (a.discount ?? -1));
+  const shown = open ? ranked : ranked.slice(0, 2);
+  return <div className="vc-picker">
+    <div className="vc-picker-head"><strong>Mã có thể dùng</strong><span>{savedIds.size ? `Ví của bạn có ${savedIds.size} mã` : "Bấm Lưu lại để giữ mã trong ví"}</span></div>
+    {shown.map(({ item, discount }) => <VoucherTicket key={item._id} compact voucher={item} saved={savedIds.has(String(item._id))} onToggleSave={toggleSave}
+      onUse={discount != null && item.code !== appliedCode ? () => onUse(item.code) : undefined} useLabel="Dùng mã này"
+      note={item.code === appliedCode ? "Đang áp dụng cho đơn này" : discount != null ? `Đơn này được giảm ${formatCurrency(discount)}` : `Mua thêm ${formatCurrency(item.minOrderValue - orderValue)} để dùng mã`} />)}
+    {ranked.length > 2 && <button type="button" className="vc-more" onClick={() => setOpen(!open)}>{open ? "Thu gọn" : `Xem thêm ${ranked.length - 2} mã`}</button>}
+  </div>;
+}
 
 export default function Checkout() {
   const { items, total, clearCart } = useCart();
@@ -32,7 +50,6 @@ export default function Checkout() {
   const [paymentMethod, setPaymentMethod] = useState("COD");
   const [paymentOptions, setPaymentOptions] = useState({
     COD: { available: true, mode: "manual" },
-    VNPAY: { available: false, mode: "unavailable" },
     ZALOPAY: { available: false, mode: "unavailable" },
     BANK_TRANSFER: { available: false, mode: "manual_verification" },
   });
@@ -40,7 +57,7 @@ export default function Checkout() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [orderId, setOrderId] = useState("");
-  const [pendingVnpayOrderId, setPendingVnpayOrderId] = useState("");
+  const [pendingOnlineOrderId, setPendingOnlineOrderId] = useState("");
   const submittingRef = useRef(false);
 
   const selectedAddress = addresses.find((value) => value._id === selectedId);
@@ -133,10 +150,12 @@ export default function Checkout() {
       setAddressError(requestError.response?.data?.message || "Không thể đặt địa chỉ mặc định");
     }
   };
-  const validateVoucher = async () => {
+  const validateVoucher = async (codeOverride) => {
     setError("");
+    const code = typeof codeOverride === "string" ? codeOverride : voucherCode;
+    if (typeof codeOverride === "string") setVoucherCode(codeOverride);
     try {
-      const { data } = await axiosClient.post("/vouchers/validate", { code: voucherCode, orderValue: total }, { sessionProtected: true });
+      const { data } = await axiosClient.post("/vouchers/validate", { code, orderValue: total }, { sessionProtected: true });
       setVoucher(data.data);
     } catch (requestError) {
       setVoucher(null);
@@ -177,8 +196,8 @@ export default function Checkout() {
     setLoading(true);
     setError("");
     try {
-      if (ONLINE_METHODS[paymentMethod] && pendingVnpayOrderId) {
-        await openOnlinePayment(pendingVnpayOrderId, paymentMethod);
+      if (ONLINE_METHODS[paymentMethod] && pendingOnlineOrderId) {
+        await openOnlinePayment(pendingOnlineOrderId, paymentMethod);
         return;
       }
       const orderPayload = {
@@ -194,7 +213,7 @@ export default function Checkout() {
       });
       const createdOrderId = data.data.order._id;
       if (ONLINE_METHODS[paymentMethod]) {
-        setPendingVnpayOrderId(createdOrderId);
+        setPendingOnlineOrderId(createdOrderId);
         await openOnlinePayment(createdOrderId, paymentMethod);
       } else if (paymentMethod === "BANK_TRANSFER") {
         clearCheckoutAttempt();
@@ -206,8 +225,8 @@ export default function Checkout() {
         clearCart();
       }
     } catch (requestError) {
-      setError(requestError.response?.data?.message || (pendingVnpayOrderId
-        ? `Không thể chuyển tới ${paymentMethod === "ZALOPAY" ? "ZaloPay" : "VNPay"}. Bạn có thể thử lại thanh toán cho đơn đã tạo.`
+      setError(requestError.response?.data?.message || (pendingOnlineOrderId
+        ? "Không thể chuyển tới ZaloPay. Bạn có thể thử lại thanh toán cho đơn đã tạo."
         : "Không xác định được đơn hàng đã tạo hay chưa do mất kết nối. Hãy kiểm tra mục Đơn hàng trước khi thử lại để tránh đặt trùng."));
     } finally {
       submittingRef.current = false;
@@ -233,19 +252,19 @@ export default function Checkout() {
           </section>
           <section className="checkout-section">
             <div className="checkout-section-title"><span>03</span><h2>Mã giảm giá</h2></div>
-            <div className="voucher checkout-voucher"><input aria-label="Mã giảm giá" maxLength={30} placeholder="Nhập mã giảm giá" value={voucherCode} disabled={Boolean(pendingVnpayOrderId)} onChange={(event) => { setVoucherCode(event.target.value); setVoucher(null); }} /><button type="button" disabled={loading || Boolean(pendingVnpayOrderId)} onClick={validateVoucher}>Áp dụng</button></div>
+            <div className="voucher checkout-voucher"><input aria-label="Mã giảm giá" maxLength={30} placeholder="Nhập mã giảm giá" value={voucherCode} disabled={Boolean(pendingOnlineOrderId)} onChange={(event) => { setVoucherCode(event.target.value); setVoucher(null); }} /><button type="button" disabled={loading || Boolean(pendingOnlineOrderId)} onClick={() => validateVoucher()}>Áp dụng</button></div>
             {voucher && <p className="voucher-applied">Đã áp dụng {voucher.code}: giảm {formatCurrency(voucher.discount)}</p>}
+            {!pendingOnlineOrderId && <CheckoutVoucherPicker orderValue={total} appliedCode={voucher?.code} onUse={(code) => validateVoucher(code)} />}
           </section>
           <section className="checkout-section">
             <div className="checkout-section-title"><span>04</span><h2>Phương thức thanh toán</h2></div>
-            <label className={`payment-option ${paymentMethod === "COD" ? "active" : ""}`}><input type="radio" name="paymentMethod" value="COD" checked={paymentMethod === "COD"} disabled={Boolean(pendingVnpayOrderId)} onChange={(event) => setPaymentMethod(event.target.value)} /><Banknote /><span><strong>Thanh toán khi nhận hàng (COD)</strong><small>Thanh toán trực tiếp khi đơn hàng được giao tới bạn</small></span></label>
-            {paymentOptions.VNPAY?.available && <label className={`payment-option ${paymentMethod === "VNPAY" ? "active" : ""}`}><input type="radio" name="paymentMethod" value="VNPAY" checked={paymentMethod === "VNPAY"} disabled={Boolean(pendingVnpayOrderId)} onChange={(event) => setPaymentMethod(event.target.value)} /><CreditCard /><span><strong>Thanh toán qua VNPay</strong><small>{paymentOptions.VNPAY.mode === "sandbox" ? "Chế độ thử nghiệm để kiểm thử, không phải thanh toán thật" : "Chuyển tới cổng VNPay để thanh toán"}</small></span></label>}
-            {paymentOptions.ZALOPAY?.available && <label className={`payment-option ${paymentMethod === "ZALOPAY" ? "active" : ""}`}><input type="radio" name="paymentMethod" value="ZALOPAY" checked={paymentMethod === "ZALOPAY"} disabled={Boolean(pendingVnpayOrderId)} onChange={(event) => setPaymentMethod(event.target.value)} /><Wallet /><span><strong>Thanh toán qua ZaloPay</strong><small>{paymentOptions.ZALOPAY.mode === "sandbox" ? "Chế độ thử nghiệm để kiểm thử: ví ZaloPay, thẻ ATM/Visa hoặc VietQR — không phải thanh toán thật" : "Chuyển tới cổng ZaloPay: ví ZaloPay, thẻ ATM/Visa hoặc VietQR"}</small></span></label>}
-            {paymentOptions.BANK_TRANSFER?.available && <label className={`payment-option ${paymentMethod === "BANK_TRANSFER" ? "active" : ""}`}><input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={paymentMethod === "BANK_TRANSFER"} disabled={Boolean(pendingVnpayOrderId)} onChange={(event) => setPaymentMethod(event.target.value)} /><Landmark /><span><strong>Chuyển khoản ngân hàng</strong><small>Quét VietQR với đúng số tiền và nội dung của đơn hàng; quản trị viên sẽ đối soát</small></span></label>}
+            <label className={`payment-option ${paymentMethod === "COD" ? "active" : ""}`}><input type="radio" name="paymentMethod" value="COD" checked={paymentMethod === "COD"} disabled={Boolean(pendingOnlineOrderId)} onChange={(event) => setPaymentMethod(event.target.value)} /><Banknote /><span><strong>Thanh toán khi nhận hàng (COD)</strong><small>Thanh toán trực tiếp khi đơn hàng được giao tới bạn</small></span></label>
+            {paymentOptions.ZALOPAY?.available && <label className={`payment-option ${paymentMethod === "ZALOPAY" ? "active" : ""}`}><input type="radio" name="paymentMethod" value="ZALOPAY" checked={paymentMethod === "ZALOPAY"} disabled={Boolean(pendingOnlineOrderId)} onChange={(event) => setPaymentMethod(event.target.value)} /><Wallet /><span><strong>Thanh toán qua ZaloPay</strong><small>{paymentOptions.ZALOPAY.mode === "sandbox" ? "Chế độ thử nghiệm để kiểm thử: ví ZaloPay, thẻ ATM/Visa hoặc VietQR — không phải thanh toán thật" : "Chuyển tới cổng ZaloPay: ví ZaloPay, thẻ ATM/Visa hoặc VietQR"}</small></span></label>}
+            {paymentOptions.BANK_TRANSFER?.available && <label className={`payment-option ${paymentMethod === "BANK_TRANSFER" ? "active" : ""}`}><input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={paymentMethod === "BANK_TRANSFER"} disabled={Boolean(pendingOnlineOrderId)} onChange={(event) => setPaymentMethod(event.target.value)} /><Landmark /><span><strong>Chuyển khoản ngân hàng</strong><small>Quét VietQR với đúng số tiền và nội dung của đơn hàng; quản trị viên sẽ đối soát</small></span></label>}
             {paymentOptionsError && <p className="form-error" role="alert">{paymentOptionsError}</p>}
           </section>
         </div>
-        <aside className="order-summary"><span className="summary-step">05</span><h2>Tổng thanh toán</h2><div><span>Tạm tính</span><strong>{formatCurrency(total)}</strong></div>{voucher && <div><span>Giảm giá</span><strong>-{formatCurrency(voucher.discount)}</strong></div>}<div className="summary-total"><span>Tổng cộng</span><strong>{formatCurrency(voucher?.finalValue ?? total)}</strong></div>{error && <p className="form-error">{error}</p>}<button className="btn btn-dark full" disabled={loading || addressLoading}>{loading ? "Đang xử lý..." : pendingVnpayOrderId ? `Thử lại thanh toán ${paymentMethod === "ZALOPAY" ? "ZaloPay" : "VNPay"}` : paymentMethod === "VNPAY" ? "Thanh toán VNPay" : paymentMethod === "BANK_TRANSFER" ? "Tạo mã VietQR" : "Đặt hàng"}</button><small><LockKeyhole /> Giá, mã giảm giá và tồn kho được máy chủ xác nhận lại</small></aside>
+        <aside className="order-summary"><span className="summary-step">05</span><h2>Tổng thanh toán</h2><div><span>Tạm tính</span><strong>{formatCurrency(total)}</strong></div>{voucher && <div><span>Giảm giá</span><strong>-{formatCurrency(voucher.discount)}</strong></div>}<div className="summary-total"><span>Tổng cộng</span><strong>{formatCurrency(voucher?.finalValue ?? total)}</strong></div>{error && <p className="form-error">{error}</p>}<button className="btn btn-dark full" disabled={loading || addressLoading}>{loading ? "Đang xử lý..." : pendingOnlineOrderId ? "Thử lại thanh toán ZaloPay" : paymentMethod === "ZALOPAY" ? "Thanh toán ZaloPay" : paymentMethod === "BANK_TRANSFER" ? "Tạo mã VietQR" : "Đặt hàng"}</button><small><LockKeyhole /> Giá, mã giảm giá và tồn kho được máy chủ xác nhận lại</small></aside>
       </form>
     </div>
     {modalOpen && <AddressBookModal addresses={addresses} selectedId={selectedId} mode={modalMode} draft={draft} saving={addressSaving} error={addressError} onClose={() => setModalOpen(false)} onSelect={setSelectedId} onAdd={openAddAddress} onEdit={openEditAddress} onDelete={deleteAddress} onDefault={setDefaultAddress} onDraftChange={changeDraft} onSave={saveAddress} onBack={() => setModalMode("list")} />}

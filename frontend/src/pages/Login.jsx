@@ -1,3 +1,4 @@
+// Đăng nhập bằng email/mật khẩu hoặc Google. AuthShell là khung hai cột dùng chung cho các trang tài khoản.
 import { Eye, LockKeyhole, Mail } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";

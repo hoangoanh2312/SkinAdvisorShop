@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 
+// User = tài khoản khách hàng / quản trị (role: customer | admin).
+// Mật khẩu chỉ lưu dạng băm bcrypt; mật khẩu và các token bí mật có select:false nên mặc định không bị đọc ra.
 const SKIN_TYPES = [
   "normal",
   "dry",
@@ -84,6 +86,8 @@ const userSchema = new mongoose.Schema(
     passwordChangedAt: { type: Date },
     skinProfile: { type: skinProfileSchema, default: () => ({}) },
     addresses: { type: [addressSchema], default: [] },
+    // Ví mã giảm giá: các mã khách bấm "Lưu lại"
+    savedVouchers: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Voucher" }], default: [], select: false },
   },
   { timestamps: true }
 );

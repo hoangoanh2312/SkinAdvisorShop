@@ -8,3 +8,9 @@
 
 Thư mục `report/` trong zip có biểu đồ (results.png, confusion_matrix.png, PR_curve.png) cho mục
 "Đánh giá độ chính xác mô hình". Chỉ số tổng hợp (precision, recall, mAP@50, mAP@50-95) nằm trong `acne_yolo.json`.
+
+## Phiên bản 2 (chính xác hơn): `acne_yolo_training_v2.ipynb`
+
+Gộp 1 lớp "nốt mụn" (nhãn ACNE04 trên Roboflow là mức độ mụn của cả ảnh, không phải loại từng nốt), cắt ảnh thành ô 640px
+khi ảnh gốc lớn, dùng YOLO11s, 200 epoch, tự chọn ngưỡng tin cậy theo F1 và ghi vào `acne_yolo.json`.
+Cách chạy giống bản 1; kết quả là `acne_yolo_v2_export.zip`. Sao lưu model cũ trước khi chép đè.
